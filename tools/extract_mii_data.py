@@ -7,11 +7,10 @@
 #   .venv/bin/python tools/extract_mii_data.py "Mii Channel (World) (v6) (Channel).wad" --out data
 #
 # Writes:
-#   data/sys/main.dol        content index 1 (checked against DOL_SHA1)
-#   data/extra/content3.u8   content index 3 (U8 archive with RFL_Res.dat; unpacked later)
+#   data/sys/main.dol                              content index 1 (checked against DOL_SHA1)
+#   data/nand/shared2/menu/FaceLib/RFL_Res.dat     unpacked from content index 3 (U8 archive)
 #
-# Then zip the "data" folder so that sys/main.dol sits at the root of the zip,
-# and host that zip where MII_DATA_URL can download it.
+# The CI job copies data/nand into the run folder next to the executable.
 ###
 
 import argparse
@@ -24,6 +23,9 @@ EXPECTED_VERSION = 6
 DOL_INDEX = 1
 DOL_SHA1 = "5e0325b32438065bbc33fb82b755a250d93a9f9b"
 EXTRA_INDEX = 3  # U8 archive with RFL_Res.dat (Mii face library)
+RFL_RES_NAME = "RFL_Res.dat"
+# Where the runtime expects it inside the NAND (/shared2/menu/FaceLib/RFL_Res.dat).
+FACELIB_DIRS = ["shared2/menu/FaceLib"]
 
 
 def main() -> None:
@@ -59,10 +61,31 @@ def main() -> None:
     print(f"Wrote {dol_path} ({len(dol)} bytes)")
 
     extra = title.get_content_by_index(EXTRA_INDEX)
-    extra_path = args.out / "extra" / "content3.u8"
-    extra_path.parent.mkdir(parents=True, exist_ok=True)
-    extra_path.write_bytes(extra)
-    print(f"Wrote {extra_path} ({len(extra)} bytes)")
+    rfl = read_u8_file(extra, RFL_RES_NAME)
+    for rel in FACELIB_DIRS:
+        rfl_path = args.out / "nand" / rel / RFL_RES_NAME
+        rfl_path.parent.mkdir(parents=True, exist_ok=True)
+        rfl_path.write_bytes(rfl)
+        print(f"Wrote {rfl_path} ({len(rfl)} bytes)")
+
+
+def read_u8_file(archive: bytes, name: str) -> bytes:
+    """Returns the bytes of the first file called `name` in a U8 archive."""
+    if archive[:4] != b"U\xaa8-":
+        sys.exit("content 3 is not a U8 archive")
+    root = int.from_bytes(archive[4:8], "big")
+    node_count = int.from_bytes(archive[root + 8 : root + 12], "big")
+    names = root + node_count * 12
+    for i in range(node_count):
+        node = archive[root + i * 12 : root + i * 12 + 12]
+        is_file = node[0] == 0
+        name_off = int.from_bytes(node[1:4], "big")
+        end = archive.index(b"\0", names + name_off)
+        if is_file and archive[names + name_off : end].decode() == name:
+            data_off = int.from_bytes(node[4:8], "big")
+            size = int.from_bytes(node[8:12], "big")
+            return archive[data_off : data_off + size]
+    sys.exit(f"{name} not found in U8 archive")
 
 
 if __name__ == "__main__":

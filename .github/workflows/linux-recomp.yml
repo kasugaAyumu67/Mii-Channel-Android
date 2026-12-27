@@ -68,6 +68,7 @@ jobs:
         # Informational for now: records what the game does, does not fail the job yet.
         run: |
           cp data/sys/main.dol build-linux/Release/boot.dol
+          cp -r data/nand build-linux/Release/
           set +e
           cp config.ini build-linux/Release/ 2>/dev/null || true
           cd build-linux/Release
