@@ -64,25 +64,31 @@ falta el juego. Así es como lo construye la CI de este repositorio.
 Para ejecutarlo: Actions → "Android build" → Run workflow. Hace falta el secreto `MII_WAD_URL`
 (Settings → Secrets and variables → Actions) con una URL directa a tu propio WAD.
 
-## Paso 3: colocar los datos en el teléfono
+## Paso 3: importar el juego en el teléfono
 
-Los datos van en el directorio externo de la app. No hacen falta permisos de almacenamiento:
+La app de inicio (`SetupActivity`) importa los datos sin usar `adb`. Abre la app, elige:
+
+- **Importar WAD**: tu WAD del Canal Mii. Escribe la *common key* (32 caracteres hex) en el campo de
+  arriba. Es necesaria porque el WAD está cifrado. La clave no se guarda ni se incluye en la app:
+  pertenece a tu consola y tienes que aportarla tú.
+- **Importar ZIP**: un ZIP que contenga el WAD (la clave hace falta igual), o `boot.dol` y
+  `nand/shared2/menu/FaceLib/RFL_Res.dat` ya extraídos (no necesita clave).
+
+El importador comprueba el título, la versión y el SHA-1 del DOL antes de escribir nada. Los datos
+quedan en `/sdcard/Android/data/com.miichannel.android/files/`:
 
 ```
-/sdcard/Android/data/com.miichannel.android/files/
-├── boot.dol
-├── config.ini                      (opcional; sin él se usan los valores por defecto)
-└── nand/
-    └── shared2/menu/FaceLib/RFL_Res.dat
+boot.dol
+nand/shared2/menu/FaceLib/RFL_Res.dat
 ```
 
-Con `adb`:
+Cuando el juego está importado se activa "Abrir juego". Alternativa sin la app: copiar esos mismos
+archivos con `adb push`.
+
+Pruebas del importador (sin Android, con un WAD sintético generado en `tests/android-importer/`):
 
 ```bash
-adb shell mkdir -p /sdcard/Android/data/com.miichannel.android/files/nand/shared2/menu/FaceLib
-adb push data/sys/main.dol /sdcard/Android/data/com.miichannel.android/files/boot.dol
-adb push data/nand/shared2/menu/FaceLib/RFL_Res.dat /sdcard/Android/data/com.miichannel.android/files/nand/shared2/menu/FaceLib/
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+tests/android-importer/run_tests.sh
 ```
 
 Si la app se cierra, guarda estos dos archivos (en este orden de utilidad):

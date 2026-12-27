@@ -9,18 +9,24 @@
         android:theme="@style/Theme.MiiChannel"
         android:supportsRtl="true">
 
-        <!-- Ultrawide: allow aspect ratios up to 32:9 without letterboxing by the system. -->
+        <!-- Launcher: imports the game from a WAD or ZIP, then opens MainActivity. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".SetupActivity"
             android:exported="true"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
-            android:maxAspectRatio="4.0">
+            android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Game: ultrawide, aspect ratios up to 32:9 without letterboxing by the system. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
+            android:maxAspectRatio="4.0" />
     </application>
 
 </manifest>
