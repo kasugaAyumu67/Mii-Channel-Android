@@ -573,7 +573,9 @@ int main(int argc, char** argv) {
         }
         if (const char* exMs = std::getenv("WII_EXIT_MS")) {
             const ULONGLONG lim = std::strtoull(exMs, nullptr, 10);
-            if (lim > 0 && (nowTick - s_StartTick) >= lim) {
+            // nowTick can be older than s_StartTick (initialised later in the same iteration):
+            // guard against the unsigned underflow that exited the loop at once.
+            if (lim > 0 && nowTick >= s_StartTick && (nowTick - s_StartTick) >= lim) {
                 Log("[LOOP] WII_EXIT_MS=" + std::string(exMs) + " raggiunti: uscita");
                 g_IsRunning = false;
             }
