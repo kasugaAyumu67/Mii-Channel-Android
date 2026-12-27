@@ -334,7 +334,9 @@ int main(int argc, char** argv) {
     };
 
     Log("[PHASE 6/9] Main loop SDL2 / presenter / input");
+    static uint64_t s_DiagTb = 0;
     while (g_IsRunning) {
+        LogGuestDiag(g_GameContext, s_DiagTb);
         const ULONGLONG powerDeadline = g_StmPowerDeadlineMs.load();
         if (powerDeadline != 0 && GetTickCount64() >= powerDeadline) {
             Log("[STM] Timeout attesa shutdown ospite; chiusura runtime.");

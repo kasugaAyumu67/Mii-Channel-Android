@@ -4243,6 +4243,17 @@ inline void PPC_HandleRfi(PPCContext* ctx) {
         (g_Memory.inSystemCall && targetPc == g_Memory.syscallReturnPc)) {
         g_Memory.rfiUnwind = true;
     }
+    // Un rfi cierra la excepcion en curso. Sin esto, deliveringIrq queda en 1 tras el
+    // retorno del handler de decrementer y PumpInterruptsIfNeeded deja de entregar IRQ.
+    if (g_Memory.deliveringIrq) {
+        static uint32_t clearLog = 0;
+        if (clearLog < 16u) {
+            ++clearLog;
+            Log("[IRQ] rfi cierra la entrega de IRQ: srr0=" + HexStr(targetPc) + " msr=" + HexStr(ctx->msr));
+        }
+        g_Memory.deliveringIrq = false;
+        g_Memory.deliveringIrqPc = 0;
+    }
 }
 
 // Helper CR
@@ -4450,12 +4461,19 @@ WII_NOINLINE inline void PPC_SetSPRSlow(PPCContext* ctx, uint32_t spr, uint32_t 
     switch (spr) {
         case 18:   ctx->dsisr = val; break;
         case 19:   ctx->dar = val; break;
-        case 22:
+        case 22: {
             ctx->dec = val;
             g_Memory.decStartTb = GetTimeBaseTicks();
             g_Memory.decStartVal = val;
             g_Memory.decArmed = ((int32_t)val >= 0);
+            static uint32_t decWriteLog = 0;
+            if (decWriteLog < 16u) {
+                ++decWriteLog;
+                Log("[DIAG] mtdec val=" + HexStr(val) + " pc=" + HexStr(ctx->pc) + " msr=" + HexStr(ctx->msr) +
+                    " armed=" + std::to_string(g_Memory.decArmed ? 1 : 0));
+            }
             break;
+        }
         case 25:   ctx->sdr1 = val; break;
         case 26:   ctx->srr0 = val; break;
         case 27:   ctx->srr1 = val; break;
@@ -5767,6 +5785,26 @@ inline bool NativeWiiRuntime::Step(PPCContext* ctx, bool* outReturned, NativeWii
 
     ctx->pc = next_pc;
     return true;
+}
+
+// Diagnostico del port (~1 s): estado del hilo guest y de las interrupciones, y el
+// global de timebase que suele esperar el bucle de espera. Solo para Log.
+inline void LogGuestDiag(const PPCContext& ctx, uint64_t& lastLogTb) {
+    const uint64_t now = GetTimeBaseTicks();
+    if (now - lastLogTb < 60750000ULL) return;
+    lastLogTb = now;
+    const uint32_t r13 = ctx.r[13];
+    const uint32_t spinWord = g_Memory.Read32(r13 - 0x68A4u);
+    Log("[DIAG] pc=" + HexStr(ctx.pc) + " lr=" + HexStr(ctx.lr) + " msr=" + HexStr(ctx.msr) +
+        " EE=" + std::to_string((ctx.msr >> 15) & 1u) +
+        " thread=" + HexStr(g_Memory.activeGuestThread) +
+        " deliveringIrq=" + std::to_string(g_Memory.deliveringIrq ? 1 : 0) +
+        " hwIrq=" + std::to_string(g_Memory.HwIrqEnabled() ? 1 : 0) +
+        " decArmed=" + std::to_string(g_Memory.decArmed ? 1 : 0) +
+        " vec0900=" + HexStr(g_Memory.Read32(0x80000900u)) +
+        " vec0500=" + HexStr(g_Memory.Read32(0x80000500u)) +
+        " r13=" + HexStr(r13) + " spinWord(r13-0x68A4)=" + HexStr(spinWord) +
+        " polls=" + std::to_string(g_Memory.pollCounter));
 }
 
 } // namespace WiiPort
