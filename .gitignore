@@ -70,3 +70,6 @@ recompiled_game*.hpp
 app/build/
 build/
 local.properties
+
+# Launcher icons of the Android app (not the game assets)
+!app/src/main/res/**/*.png
