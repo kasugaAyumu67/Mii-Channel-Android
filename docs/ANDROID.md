@@ -56,8 +56,13 @@ falta el juego. Así es como lo construye la CI de este repositorio.
 - Job `apk`: construye el APK sin juego (`libmain.so` es el stub) y lo sube como artefacto. No
   necesita secretos.
 - Job `apk-full`: si existe el secreto `MII_WAD_URL`, extrae el DOL, lo recompila con `wiirecomp`,
-  construye el APK con `-PwiiGameDir` y comprueba que `libmain.so` no sea el stub. No se sube como
-  artefacto, porque contiene código derivado del juego.
+  construye el APK con `-PwiiGameDir` y comprueba que `libmain.so` no sea el stub. En ejecuciones
+  manuales (`workflow_dispatch`) sube el APK completo como artefacto `mii-channel-full-debug-apk`
+  con retención de 3 días. Ese APK contiene código derivado del juego: el repo debe seguir
+  privado y el artefacto no debe compartirse. En pushes normales no se sube nada.
+
+Para ejecutarlo: Actions → "Android build" → Run workflow. Hace falta el secreto `MII_WAD_URL`
+(Settings → Secrets and variables → Actions) con una URL directa a tu propio WAD.
 
 ## Paso 3: colocar los datos en el teléfono
 

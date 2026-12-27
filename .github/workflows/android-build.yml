@@ -3,8 +3,9 @@ name: Android build
 # Two APK builds:
 #   apk       - launcher, SDL2 runtime and a stub libmain.so. Needs no secret. Uploaded as an artifact.
 #   apk-full  - the same app with the Mii Channel recompiled to C++ (libmain.so holds game code).
-#               Runs only when the MII_WAD_URL secret is set. Its APK is game-derived, so it is
-#               built and checked here and never uploaded.
+#               Runs only when the MII_WAD_URL secret is set. Its APK is game-derived: it is
+#               uploaded ONLY on manual runs (workflow_dispatch), with 3 days of retention. Keep
+#               the repository private; never publish that artifact.
 
 on:
   push:
@@ -157,4 +158,12 @@ jobs:
           fi
           echo "APK completo OK: $(stat -c %s "$apk") bytes (non caricato: contiene dati derivati dal gioco)"
 
-      # Intentionally no upload-artifact step: the APK holds code derived from the game.
+      # Game-derived APK: uploaded only for manual runs, kept 3 days, repo must stay private.
+      - name: Upload full APK (manual runs only)
+        if: steps.secret.outputs.has == 'true' && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mii-channel-full-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 3
+          if-no-files-found: error
