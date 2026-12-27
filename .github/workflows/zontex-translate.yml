@@ -1,0 +1,72 @@
+name: Zontex translate check
+
+# Translates and compiles the Mii Channel with Zontex/wii-recomp (pinned), from the WAD
+# in the MII_WAD_URL secret. Only the channel is used: no NAND, no console, no keys.
+# No artifacts are uploaded: the translated code and the WAD-derived files are game data.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ZONTEX_REF: b4ffa87a4efb188340b9a4d87008ef670b576adc
+
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: mii
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Zontex/wii-recomp
+          ref: ${{ env.ZONTEX_REF }}
+          path: zontex
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang ninja-build cmake pkg-config glslc libshaderc-dev libglfw3-dev \
+            mesa-vulkan-drivers libvulkan-dev libasound2-dev xvfb python3-venv
+
+      - name: Build SDL3
+        working-directory: zontex
+        run: recomp/tools/sdl3_setup.sh --prefix "$RUNNER_TEMP/sdl3"
+
+      - name: Build the channel storage from the WAD
+        env:
+          MII_WAD_URL: ${{ secrets.MII_WAD_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MII_WAD_URL" ]; then
+            echo "Falta el secreto MII_WAD_URL (URL directa al WAD del Canal Mii)" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/wad"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wad/mii.wad" "$MII_WAD_URL"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q libWiiPy
+          (cd mii && "$RUNNER_TEMP/venv/bin/python" tools/make_channel_storage.py \
+            "$RUNNER_TEMP/wad/mii.wad" --out "$RUNNER_TEMP/storage" > /dev/null)
+          rm -f "$RUNNER_TEMP/wad/mii.wad"
+
+      - name: Translate and compile the channel
+        env:
+          SDL3_PREFIX: ${{ runner.temp }}/sdl3
+        working-directory: zontex
+        run: |
+          set -euo pipefail
+          python3 recomp/translate/prepare_title.py "$RUNNER_TEMP/storage" 00010002 48414341 "$RUNNER_TEMP/disc" > /dev/null
+          python3 recomp/translate/emit.py "$RUNNER_TEMP/disc/sys/main.dol" "$RUNNER_TEMP/build/generated" --virtual-bluetooth --all-code > /dev/null
+          python3 recomp/translate/build_file.py "$RUNNER_TEMP/build" vulkan
+          mkdir -p "$RUNNER_TEMP/build/obj"
+          (cd "$RUNNER_TEMP/build" && ninja)
+          echo "Canal Mii traducido y compilado"

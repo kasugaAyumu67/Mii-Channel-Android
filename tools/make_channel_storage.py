@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+###
+# Builds a Wii storage folder that holds only the Mii Channel, from your copy of its WAD.
+# Zontex's translator reads a title from a storage folder, the way a Wii keeps it in NAND:
+#   <out>/title/00010002/48414341/content/title.tmd and <content id>.app
+#   <out>/shared2/menu/FaceLib/RFL_Res.dat (the Mii face library, from content index 3)
+#
+# Usage (repo root, with a WAD you own):
+#   python3 -m venv .venv && .venv/bin/pip install libWiiPy
+#   .venv/bin/python tools/make_channel_storage.py "Mii Channel (World) (v6) (Channel).wad" --out storage
+#
+# The output holds game data. Never commit it, upload it as an artifact, or print it in logs.
+###
+
+import argparse
+import hashlib
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from extract_mii_data import DOL_INDEX, DOL_SHA1, EXPECTED_TITLE_ID, EXPECTED_VERSION, EXTRA_INDEX, RFL_RES_NAME, read_u8_file  # noqa: E402
+
+TITLE_DIR = Path("title/00010002/48414341")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wad", type=Path)
+    parser.add_argument("--out", type=Path, default=Path("storage"))
+    args = parser.parse_args()
+
+    try:
+        import libWiiPy
+    except ImportError:
+        sys.exit("libWiiPy is required: pip install libWiiPy")
+
+    title = libWiiPy.title.Title()
+    title.load_wad(args.wad.read_bytes())
+
+    title_id = title.tmd.title_id
+    if isinstance(title_id, int):
+        title_id = f"{title_id:016x}"
+    if title_id.lower() != EXPECTED_TITLE_ID or title.tmd.title_version != EXPECTED_VERSION:
+        sys.exit(f"Unexpected title {title_id} v{title.tmd.title_version}")
+
+    content_dir = args.out / TITLE_DIR / "content"
+    content_dir.mkdir(parents=True, exist_ok=True)
+    (args.out / TITLE_DIR / "data").mkdir(exist_ok=True)
+    (content_dir / "title.tmd").write_bytes(title.tmd.dump())
+
+    for record in title.tmd.content_records:
+        data = title.get_content_by_index(record.index)
+        if record.index == DOL_INDEX and hashlib.sha1(data).hexdigest() != DOL_SHA1:
+            sys.exit("DOL hash mismatch")
+        path = content_dir / f"{record.content_id:08x}.app"
+        path.write_bytes(data)
+        print(f"Wrote {path.name} ({len(data)} bytes)")
+
+    rfl = read_u8_file(title.get_content_by_index(EXTRA_INDEX), RFL_RES_NAME)
+    rfl_path = args.out / "shared2/menu/FaceLib" / RFL_RES_NAME
+    rfl_path.parent.mkdir(parents=True, exist_ok=True)
+    rfl_path.write_bytes(rfl)
+    print(f"Wrote storage for {title_id} in {args.out}")
+
+
+if __name__ == "__main__":
+    main()
