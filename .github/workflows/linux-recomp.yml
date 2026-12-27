@@ -69,7 +69,10 @@ jobs:
         run: |
           cp data/sys/main.dol build-linux/Release/boot.dol
           set +e
-          WII_EXIT_MS=60000 timeout 120 xvfb-run -a ./build-linux/Release/Game_Native > smoke.log 2>&1
+          cp config.ini build-linux/Release/ 2>/dev/null || true
+          cd build-linux/Release
+          SDL_AUDIODRIVER=dummy WII_EXIT_MS=60000 timeout 120 xvfb-run -a ./Game_Native > ../../smoke.log 2>&1
+          cd ../..
           echo "exit code: $?"
           echo "--- last 80 lines ---"
           tail -n 80 smoke.log
