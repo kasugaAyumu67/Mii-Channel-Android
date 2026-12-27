@@ -72,10 +72,15 @@ jobs:
           cp config.ini build-linux/Release/ 2>/dev/null || true
           cd build-linux/Release
           SDL_AUDIODRIVER=dummy WII_EXIT_MS=60000 timeout 120 xvfb-run -a ./Game_Native > ../../smoke.log 2>&1
+          rc=$?
           cd ../..
-          echo "exit code: $?"
-          echo "--- last 80 lines ---"
-          tail -n 80 smoke.log
-          echo "--- suspicious lines ---"
-          grep -i -n "unimplemented\|unhandled\|fatal\|abort\|assert\|error" smoke.log | head -50
+          echo "exit code: $rc"
+          echo "--- native_runtime.log (written by the runtime; stdout is lost on _Exit) ---"
+          if [ -f build-linux/Release/native_runtime.log ]; then
+            tail -n 200 build-linux/Release/native_runtime.log
+          else
+            echo "native_runtime.log not found"
+          fi
+          echo "--- stdout/stderr tail ---"
+          tail -n 40 smoke.log
           exit 0
