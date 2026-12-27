@@ -53,7 +53,13 @@ jobs:
         run: ./build-linux/Release/wiirecomp data/sys/main.dol recompiled_game.cpp
 
       - name: Build Game_Native
+        # Generated sources are huge; fewer parallel jobs keeps memory in bounds on the runner.
         run: |
+          set -euo pipefail
           cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DWII_BUILD_TESTS=OFF
-          cmake --build build-linux --parallel --target Game_Native
+          (while sleep 60; do echo "[mem] $(free -m | awk '/Mem:/{print $3"/"$2" MiB used"}') load=$(cut -d' ' -f1 /proc/loadavg)"; done) &
+          monitor=$!
+          trap 'kill $monitor 2>/dev/null || true' EXIT
+          cmake --build build-linux --target Game_Native -j 2
           test -x build-linux/Release/Game_Native
+          echo "Game_Native built: $(stat -c %s build-linux/Release/Game_Native) bytes"
