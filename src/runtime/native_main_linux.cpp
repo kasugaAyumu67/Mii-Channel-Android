@@ -111,9 +111,9 @@ static bool SaveXfbBmp(const uint8_t* xfb, const std::string& filename, uint32_t
 }
 
 int main(int argc, char** argv) {
+    WiiPort::Android::EnterDataDirectory(argc, argv);  // Android: may consume argv[1]
     __argc = argc;
     __argv = argv;
-    WiiPort::Android::EnterDataDirectory(argc, argv);
 
     FILE* fInit = fopen("native_runtime.log", "w");
     const bool logTruncated = (fInit != nullptr);

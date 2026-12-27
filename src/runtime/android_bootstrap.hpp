@@ -42,8 +42,10 @@ inline void RedirectStdioToLogcat() {
     }).detach();
 }
 
-// argv[1] is the data directory. Without it the runtime keeps the working directory it was given.
-inline void EnterDataDirectory(int argc, char** argv) {
+// argv[1] is the data directory. It is consumed here: the generated code reads argv[1] as the
+// path of the game, so argc is cut back to argv[0] and the runtime then finds boot.dol in the
+// working directory, as it does on the desktop.
+inline void EnterDataDirectory(int& argc, char**& argv) {
     RedirectStdioToLogcat();
     if (argc > 1 && argv[1] && argv[1][0] != '\0') {
         if (chdir(argv[1]) != 0) {
@@ -51,6 +53,7 @@ inline void EnterDataDirectory(int argc, char** argv) {
                                 "chdir fallita verso %s: la cartella dati non esiste", argv[1]);
         }
     }
+    if (argc > 1) argc = 1;
 }
 
 // std::_Exit skips stdio and the logcat reader thread: flush, then give the reader time to drain.
@@ -65,7 +68,7 @@ inline void FlushLogs() {
 #else
 
 namespace WiiPort::Android {
-inline void EnterDataDirectory(int, char**) {}
+inline void EnterDataDirectory(int&, char**&) {}
 inline void FlushLogs() {}
 } // namespace WiiPort::Android
 

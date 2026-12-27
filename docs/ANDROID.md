@@ -142,3 +142,15 @@ En `crash.txt` busca `FATAL EXCEPTION`, `UnsatisfiedLinkError`, `SIGSEGV`, `SIGA
 El APK con `libmain.so` contiene código traducido del `main.dol` del Mii Channel, que es de
 Nintendo. Úsalo solo para tu propia copia y no lo publiques. El repositorio no incluye datos del
 juego, y el workflow tampoco los sube como artefacto.
+
+## Solución de problemas
+
+- **`Nessun gioco caricato` / `impossibile aprire il file boot.dol`**: falta `boot.dol` en la carpeta de
+  datos (`files/boot.dol`). Es el `main.dol` extraído, renombrado. Comprueba con
+  `adb shell ls /sdcard/Android/data/com.miichannel.android/files/`.
+- **`EntryPoint non valido: 0x00000000`** con una ruta de directorio: el runtime estaba leyendo la
+  carpeta como si fuera el DOL. Lo corrige el bootstrap de Android (`argc` se reduce a 1 tras el
+  `chdir`), así que hace falta un APK generado después de ese cambio.
+- **La app se cierra sin error**: mira `native_runtime.log` (ver arriba). Si el log termina con
+  `[PHASE 9/9] Chiusura completata`, el runtime salió limpiamente y el motivo está en las líneas
+  anteriores.
