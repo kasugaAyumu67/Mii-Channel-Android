@@ -64,4 +64,5 @@ jobs:
             cat "$RUNNER_TEMP/probe/summary.md"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "ok=$ok failed=$failed"
+          cat "$RUNNER_TEMP/probe/summary.md"
           exit 0
