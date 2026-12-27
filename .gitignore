@@ -59,3 +59,8 @@ game_path.txt
 # Generated game code (created locally by WiiRecomp Studio or wiirecomp.exe)
 recompiled_game*.cpp
 recompiled_game_shared.hpp
+
+# Mii Channel game data and generated code (never commit)
+data/
+recompiled_game*.cpp
+recompiled_game*.hpp

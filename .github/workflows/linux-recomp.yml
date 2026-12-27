@@ -1,0 +1,57 @@
+name: Linux recompile check
+
+# Milestone 1: recompile the Mii Channel DOL with WiiRecomp and build Game_Native on Linux.
+# No artifacts are uploaded: the generated code and binary are derived from the game.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MII_DOL_SHA1: 5e0325b32438065bbc33fb82b755a250d93a9f9b
+
+jobs:
+  recomp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake g++ pkg-config libsdl2-dev libssl-dev
+
+      - name: Fetch game data
+        env:
+          MII_DATA_URL: ${{ secrets.MII_DATA_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MII_DATA_URL" ]; then
+            echo "Falta el secreto MII_DATA_URL (zip con sys/main.dol)" >&2
+            exit 1
+          fi
+          curl -fL --retry 3 -o "$RUNNER_TEMP/mii-data.zip" "$MII_DATA_URL"
+          mkdir -p data
+          unzip -q "$RUNNER_TEMP/mii-data.zip" -d data
+          test -f data/sys/main.dol
+          echo "$MII_DOL_SHA1  data/sys/main.dol" | sha1sum -c -
+
+      - name: Build wiirecomp
+        run: |
+          cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DWII_BUILD_TESTS=OFF
+          cmake --build build-linux --parallel --target wiirecomp
+
+      - name: Recompile the DOL to C++
+        run: ./build-linux/Release/wiirecomp data/sys/main.dol recompiled_game.cpp
+
+      - name: Build Game_Native
+        run: |
+          cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DWII_BUILD_TESTS=OFF
+          cmake --build build-linux --parallel --target Game_Native
+          test -x build-linux/Release/Game_Native
