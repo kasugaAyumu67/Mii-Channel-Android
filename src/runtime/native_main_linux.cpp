@@ -581,6 +581,8 @@ int main(int argc, char** argv) {
     }
 
     Log("[PHASE 7/9] Uscita dal main loop");
+    Log("[SMOKE] xfbCount=" + std::to_string(g_Prof.xfbCount.load(std::memory_order_relaxed)) +
+        " frameReady=" + std::to_string((int)g_Memory.frameReady));
     if (g_Memory.GetXfbHost()) {
         const uint32_t fbW = g_Memory.xfbWidth;
         const uint32_t fbH = g_Memory.xfbHeight;
