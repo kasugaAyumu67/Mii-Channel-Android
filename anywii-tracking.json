@@ -1,0 +1,803 @@
+{
+  "instructions": {
+    "goal": "Compare this checklist of Wii system components with the user's current AnyWii project (source code, docs, commit history) and fill in the real status of each item.",
+    "status_values": {
+      "todo": "not started, no code found",
+      "wip": "partially implemented, stubbed, or untested",
+      "done": "implemented and working (ideally covered by a test or a game that boots)"
+    },
+    "rules": [
+      "Set status only from evidence in the project. If you cannot find anything, keep todo. Do not guess.",
+      "For every item that is not todo, add evidence: file paths, function names or commit hashes, as short strings.",
+      "Use notes for gaps, bugs or next steps (one or two sentences).",
+      "If the project has components missing from this list, add them to extra_items using the same fields, with a new id starting with X.",
+      "Keep ids, category, name and description unchanged. Return the complete JSON only, valid and with no extra text."
+    ]
+  },
+  "project": {
+    "name": "AnyWii",
+    "target": "native conversion of Wii executables (PowerPC Broadway to x86-64)",
+    "analyzed_at": "2026-12-07"
+  },
+  "summary": {
+    "total": 59,
+    "done": 48,
+    "wip": 11,
+    "todo": 0
+  },
+  "items": [
+    {
+      "id": "01.001",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Istruzioni intere",
+      "description": "add, sub, logiche, rotate, shift, mul/div",
+      "status": "done",
+      "evidence": [
+        "include/ppc_lifter.hpp (opcodes 14/15/18-31/32-47: add/sub/logical/rotate/shift/mul-div, lmw/stmw, lswi/stswi)",
+        "docs/evidence/fifa15-run.log ([PROF] xfb=120(60.0fps), steps contati sul titolo)"
+      ],
+      "notes": "Integer core is exercised by FIFA 15. No per-opcode regression suite yet."
+    },
+    {
+      "id": "01.002",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Istruzioni floating point",
+      "description": "fadd, fmul, fmadd, conversioni",
+      "status": "done",
+      "evidence": [
+        "include/ppc_lifter.hpp (opcodes 59/63: fadd/fsub/fmul/fdiv/fmadd/fmsub/fres/frsqrte/fctiw/frsp/fcmp)",
+        "include/wii_runtime.hpp (single-precision ops computed in double then rounded)"
+      ],
+      "notes": "FPSCR exception flags are not fully modeled. Denormal/NaN behavior is approximate."
+    },
+    {
+      "id": "01.003",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Paired singles",
+      "description": "ps_add, ps_mul, ps_merge, ps_madd",
+      "status": "done",
+      "evidence": [
+        "include/ppc_lifter.hpp (opcode 4: ps_add/ps_sub/ps_mul/ps_madd/ps_merge/ps_sum/ps_sel/ps_neg/ps_abs/ps_cmp)",
+        "include/wii_types.hpp (paired-single register bank and helpers)"
+      ],
+      "notes": "Used heavily by the FIFA 15 vertex path. Paired-single exception flags are stubs."
+    },
+    {
+      "id": "01.004",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Load/store quantizzati",
+      "description": "psq_l, psq_st e registri GQR",
+      "status": "done",
+      "evidence": [
+        "include/ppc_lifter.hpp (psq_l/psq_st/psq_lx/psq_stx/psq_lu/psq_stu)",
+        "include/wii_types.hpp (GQR banks)"
+      ],
+      "notes": "GQR scale/type handling is implemented. No dedicated quantized load/store tests."
+    },
+    {
+      "id": "01.005",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Branch, link register e CTR",
+      "description": "bl, blr, bctr, salti indiretti e tabelle di salto",
+      "status": "done",
+      "evidence": [
+        "include/ppc_lifter.hpp (b/bl/bc/bclr/bcctr cases; emits DispatchIndirectBranch)",
+        "include/wii_runtime.hpp (dispatchTable, DispatchIndirectBranch -> interprete, PPC_HandleRfi)",
+        "tests/test_rel_loader.cpp (REL branch/relocation handling)"
+      ],
+      "notes": "Computed jumps, dispatch-table lookups, and RFI unwinding work in FIFA 15 and regression tests. Exception-return edge cases remain lightly tested."
+    },
+    {
+      "id": "01.006",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Registri speciali (SPR)",
+      "description": "XER, MSR, HID, timebase",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (PPC_GetSPR/PPC_SetSPR: XER, MSR, HID0/1/2/4, DEC, TB)",
+        "include/ppc_lifter.hpp (mfspr/mtspr/mftb)",
+        "docs/evidence/fifa15-run.log ([IRQ] DEC ... curThread=...)"
+      ],
+      "notes": "HID register values are stored, but cache/BAT side effects are not modeled."
+    },
+    {
+      "id": "01.007",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Cache e locked cache",
+      "description": "dcbz, dcbz_l, dcbf, icbi",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (PPC_Dcbz, PPCCodeCache::InvalidateRange)",
+        "include/ppc_lifter.hpp (dcbz/dcbz_l; icbi calls jit.InvalidateRange)"
+      ],
+      "notes": "dcbf/dcbst/dcbt compile to NOPs and locked-cache (LC) DMA is absent. `icbi` invalidates the AOT code cache, which is a no-op because code is never generated at runtime. Correct for current games, not hardware-complete."
+    },
+    {
+      "id": "01.008",
+      "category": "CPU Broadway (PowerPC 750CL)",
+      "name": "Eccezioni e interrupt",
+      "description": "decrementer, external, FPU unavailable",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (CheckPendingInterrupts: DEC at 0x80000900, external at 0x80000500; PPC_SystemCall, PPC_CheckTrap, PPC_HandleRfi)",
+        "docs/evidence/fifa15-run.log ([IRQ] DEC and ExtInt delivered)"
+      ],
+      "notes": "FPU-unavailable, alignment and most program exceptions are not raised. Only SDK-needed paths are emulated."
+    },
+    {
+      "id": "02.009",
+      "category": "GPU Hollywood (GX)",
+      "name": "Vertex descriptor e formati",
+      "description": "posizione, normali, colori, texcoord",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (VCD/VAT parsing, VtxFmtLayout, GetVtxFmtLayout, ReadNormalComp, ResolveAttrPtr, DecodeTransformVertex)",
+        "tests/test_gx_runtime.cpp (layout offsets + s8 normal decode test)"
+      ],
+      "notes": "Direct and indexed VCD/VAT attributes for position, normal, color0/color1 and texcoord are decoded, including 9-component normals (3 index bytes) and all normal component formats (u8/s8/u16/s16/f32)."
+    },
+    {
+      "id": "02.010",
+      "category": "GPU Hollywood (GX)",
+      "name": "Trasformazioni XF",
+      "description": "matrici di posizione, normali, texgen",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (position matrix + projection + viewport, texgen matrices, normal matrix transform in DecodeTransformVertex)",
+        "tests/test_gx_runtime.cpp (normal-matrix x->z rotation changes lighting result)"
+      ],
+      "notes": "Position, projection, texgen and hardware normal matrices (XF 0x400 + 3*posMtx, dot(n,row) then normalize) are implemented."
+    },
+    {
+      "id": "02.011",
+      "category": "GPU Hollywood (GX)",
+      "name": "Illuminazione",
+      "description": "8 luci hardware, canali colore",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (ComputeLightingChannel, XF 0x600 light structs, xfColorChan/xfAmbColor/xfMatColor)",
+        "tests/test_gx_runtime.cpp (diffuse clamp + light color -> exact EFB pixel)"
+      ],
+      "notes": "Both color channels, 8 XF lights, material/ambient sources, diffuse None/Sign/Clamp, attenuation None/Specular/Spot and alpha lighting follow the hardware formulas."
+    },
+    {
+      "id": "02.012",
+      "category": "GPU Hollywood (GX)",
+      "name": "Stadi TEV",
+      "description": "fino a 16 stadi, valutati su CPU (evaluator a stadi con fast path specializzati)",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (TEVStage[16], EvalTevStage/EvalTevCompareRGB, BuildQueuedState, TEV fast-path specializations)",
+        "tests/test_gx_runtime.cpp (multi-stage fast vs generic TEV bit-exact parity)"
+      ],
+      "notes": "Implemented as a CPU evaluator with multi-stage specialized fast paths, not Vulkan shaders. All 16 stages and compare/select operations are covered."
+    },
+    {
+      "id": "02.013",
+      "category": "GPU Hollywood (GX)",
+      "name": "Formati e filtro texture",
+      "description": "I4, I8, IA4, IA8, RGB565, RGB5A3, RGBA8, CMPR; filtro mag/min",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (ComputeTextureByteLen and decoders for I4/I8/IA4/IA8/RGB565/RGB5A3/RGBA8/CMPR)",
+        "include/gx_fifo.hpp (TX_SETMODE0/1 decode, mip chain decode/cache, CalculateLod, SampleMipFp, SampleTextureDeriv, 6/10-arg EvaluateTEV)",
+        "tests/test_gx_visual.cpp (mip fixed-point/LOD helpers, mip sampling, bilinear at texel centres/midpoints, wrap)",
+        "tests/test_gx_runtime.cpp (BP decode, mip cache/truncation, copy invalidation, EvaluateTEV and rendered mip paths)"
+      ],
+      "notes": "All listed formats decode with correct tiling; no sRGB/linear conversion. GX_LINEAR uses 4-tap bilinear and decoded mipmaps with point/linear mip selection, LOD bias and min/max LOD clamps. Limitations: no BP 0x30-0x3F TCG coordinate scale decode (auto scale = texture size assumed), isotropic filtering only (max_aniso parsed but not applied), indirect LOD offset (indUtcLod) unresolved; S3 parity baseline unmeasured."
+    },
+    {
+      "id": "02.014",
+      "category": "GPU Hollywood (GX)",
+      "name": "Texture con palette",
+      "description": "CI4, CI8, CI14X2 e TLUT",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (TMEM TLUT, LOAD_TLUT0/1, TX_SETTLUT, CI4/CI8/CI14X2 decode)"
+      ],
+      "notes": "Palette cache is keyed by TLUT signature. CI14X2 uses 4x4 tiles as expected."
+    },
+    {
+      "id": "02.015",
+      "category": "GPU Hollywood (GX)",
+      "name": "Texturing indiretto",
+      "description": "bump e warp tramite stadi indiretti",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (GENMODE numIndStages, IND_MTXA/B/C 0x06-0x0E, IND_IMASK 0x0F, IND_CMD 0x10-0x1F, RAS1_SS 0x25-0x26, RAS1_IREF 0x27, EvaluateTEVIndirect)",
+        "tests/test_gx_runtime.cpp (BP register decode, passthrough parity, static/dynamic matrix warp, wrap, addPrev, bump alpha, indirect/main-stage mip sampling, affine & perspective quad raster tests)"
+      ],
+      "notes": "4 indirect stages, ITF_8/5/4/3 formats, static/dynamic matrices, wrap modes and bump alpha apply on active draws with zero overhead on non-indirect paths. Indirect and main-stage texture sampling support mip selection/LOD when the mip-aware derivative path is active; indirect LOD offset (utcLod/indUtcLod) is parsed but its semantics remain unresolved and it is not applied."
+    },
+    {
+      "id": "02.016",
+      "category": "GPU Hollywood (GX)",
+      "name": "Blend, Z-mode e alpha test",
+      "description": "operazioni di fusione e profondità",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (ZMODE, CMODE0/1, AlphaPass, WriteColorEFB, ZPass24)",
+        "include/gx_fifo.hpp (CMODE0 dither bit 2, ApplyEfbDither 2x2 Bayer + RGBA6 quantisation)",
+        "tests/test_gx_visual.cpp (dither matrix pattern, per-channel independence, quantisation)",
+        "docs/evidence/fifa15-run.log ([HEARTBEAT] FB=0x0172EE60 nonBlack=307200, XFB non vuoto)"
+      ],
+      "notes": "All blend factors, subtract, Z functions and alpha-test logic are implemented in the software rasterizer. Dithering follows the hardware 2x2 Bayer matrix and is applied only in RGBA6; EFB quantisation outside dithering is still open (docs/visual-parity-plan.md, G6)."
+    },
+    {
+      "id": "02.017",
+      "category": "GPU Hollywood (GX)",
+      "name": "Nebbia (fog)",
+      "description": "fog lineare, esponenziale",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (BP 0xE8-0xED range LUT, BP 0xEE-0xF2 FOG_PARAM_0..3/FOG_COLOR, ApplyFog in WriteColorEFB)",
+        "tests/test_gx_runtime.cpp (ortho/perspective linear, exp, b-exp, zEnable=0 fog tests, fog-range center/edge LUT test)"
+      ],
+      "notes": "Hardware BP fog registers (ortho and perspective; linear, exp, exp2, backward-exp, backward-exp2) apply before blending with zero overhead when disabled. The hardware fog-range LUT (BP 0xE8..0xED, center + 10 K coefficients, viewport-scaled x) is also modeled."
+    },
+    {
+      "id": "02.018",
+      "category": "GPU Hollywood (GX)",
+      "name": "EFB e copie verso XFB",
+      "description": "copy to texture, copy to XFB, clear",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (ExecuteEFBCopy: clear, GX_CopyDisp YUYV to XFB, GX_CopyTex all formats, BP 0x49/0x4D/0x52 parsing)",
+        "tests/test_gx_runtime.cpp (RGBA8/I8 copy tests, RGB565/RGB5A3/RGBA8/half-scale I8 formats test)",
+        "docs/evidence/fifa15-run.log (xfb=120/60.0fps, nonBlack=307200, FB=0x0172EE60)"
+      ],
+      "notes": "Copy-to-texture supports every GX texel format (I4/R4, I8/R8, IA4/RA4, IA8/RA8, RGB565, RGB5A3, RGBA8, A8, G8, B8, RG8, GB8) with hardware 4x4/8x4/8x8 tiling, half-scale box filter, intensity conversion and auto-conversion."
+    },
+    {
+      "id": "02.019",
+      "category": "GPU Hollywood (GX)",
+      "name": "Display list",
+      "description": "CP, comandi FIFO, draw call",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (GXCommandProcessor::ProcessFifo/ProcessStreamPtr, 0x40 display-list call, 0x80-0xBF draw primitives)"
+      ],
+      "notes": "Display-list call and primitive decoding work. CP timing/token behavior is not cycle-accurate."
+    },
+    {
+      "id": "02.020",
+      "category": "GPU Hollywood (GX)",
+      "name": "Anti-aliasing e viewport",
+      "description": "scissor, MSAA, risoluzione interna",
+      "status": "done",
+      "evidence": [
+        "include/gx_fifo.hpp (SetInternalScale/GetInternalScale, MAX_INTERNAL_SCALE, efbW/efbH, SampleLogical, scaled scissor/vertices, downsample in copy)",
+        "tests/test_gx_runtime.cpp (2x EFB size + box-downsample XFB test)",
+        "src/runtime/native_main.cpp (WII_SSAA env wiring)"
+      ],
+      "notes": "Scissor and viewport are honored. Optional 2x internal supersampling (WII_SSAA=2) renders the EFB at 2x and box-downsamples on XFB/copy; the default stays at console-native 720x576 with no cost. GPU diff resolved: the old 92.62% figure compared two different frames (native FIFA 15 logo screen vs Dolphin legal-notice screen). The -342 offset on SCISSOR_TL/BR (BP 0x20/0x21) is required; removing it clipped rendering to a small bottom-right rect. With it restored, the legal-notice XFB is byte-identical to dolphin_xfb.bmp (SHA256 FCC96EAC...572D7, 0/307200 pixels differ)."
+    },
+    {
+      "id": "03.021",
+      "category": "Audio (DSP e AX)",
+      "name": "Microcodice AX",
+      "description": "mixer a voci, pan, volume, filtri",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (ProcessAxCommandList: command list in order - SETUP init/dpop, ADD/SUB, PROCESS PB linked list, MIX_AUX A/B/C, UPL_AUX, COMPRESSOR, OUTPUT/DPL2, WM_OUTPUT)",
+        "include/wii_runtime.hpp (per-voice: mixer_control bus gating with volume ramps, volume envelope at PB+106, 1-pole LPF, biquad IIR, surround bus written to the output surround buffer, remote Wiimote voices resampled to 6 kHz with remote IIR)",
+        "tests/test_audio_ax.cpp (PCM16/PCM8/ADPCM decode, LPF, biquad identity, surround+aux buffers)"
+      ],
+      "notes": "AX HLE follows the Dolphin Wii new-filter PB layout (no updates field, biquad present); old/mid ucode PB variants are not auto-detected and polyphase resampling falls back to linear. No AX-VOICE lines appear in the FIFA 15 log, so on-title AX output is still unverified."
+    },
+    {
+      "id": "03.022",
+      "category": "Audio (DSP e AX)",
+      "name": "Decodifica ADPCM",
+      "description": "DSP-ADPCM, PCM8 e PCM16",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (ProcessAxCommandList nextSample: DSP-ADPCM fmt 0, PCM16 fmt 10, PCM8 fmt 25)",
+        "tests/test_audio_ax.cpp (PCM16/PCM8 sample-exact output, ADPCM yn1/pred_scale write-back in the PB)"
+      ],
+      "notes": "Decoder handles all three formats and persists predictor state in the PB. ADPCM uses the Dolphin accelerator formula (scale*nibble + rounding predictor term, saturated)."
+    },
+    {
+      "id": "03.023",
+      "category": "Audio (DSP e AX)",
+      "name": "ARAM",
+      "description": "memoria audio e trasferimenti DMA",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (ARAM DMA registers 0xCC005020..0xCC00502A, DoAramDma triggered by AR_DMA_CNT_L write, ARINT on completion; on Wii ARAM is MEM2/EXRAM)",
+        "tests/test_audio_ax.cpp (MRAM->ARAM and ARAM->MRAM transfers, register read-back, ARINT)"
+      ],
+      "notes": "ARAM DMA copies between MRAM (MEM1/MEM2 physical) and MEM2-backed ARAM in 32-byte chunks and raises ARINT. AX sample buffers are read via the same guest memory routing, matching Dolphin Wii-mode ARAM (= EXRAM)."
+    },
+    {
+      "id": "03.024",
+      "category": "Audio (DSP e AX)",
+      "name": "Streaming AI",
+      "description": "uscita AI a 32/48 kHz (AIDFR) con volume AI e ricampionamento host a 48 kHz",
+      "status": "done",
+      "evidence": [
+        "include/audio_xaudio2.hpp (XAudio2Manager::Initialize/StreamSamples: host 48 kHz, linear resampling from the AI rate, AI buffer R,L channel swap, per-channel gain, SetMasterVolume)",
+        "include/wii_runtime.hpp (AiSampleRate from AI_CONTROL AIDFR bit 6, onAiDma with sample rate, AI DMA period scaled by rate)",
+        "src/runtime/native_main.cpp (g_Audio.Initialize(48000), SetMasterVolume from config, onAiDma -> StreamSamples with AI volume gains)"
+      ],
+      "notes": "The host device always opens at 48 kHz; 32 kHz AI streams are linearly upsampled with persistent resampler state. AI volume 0 (never written) is treated as unity so titles that skip AISetVolume are not muted."
+    },
+    {
+      "id": "03.025",
+      "category": "Audio (DSP e AX)",
+      "name": "Altoparlante del Wiimote",
+      "description": "stream di dati audio verso il controller",
+      "status": "done",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceUsbBt: 0x14 enable, 0x18 speaker stream, 0x19 mute, 0xA20001..0A config, Yamaha ADPCM-B & signed 8-bit PCM DecodeSpeakerData)",
+        "include/audio_xaudio2.hpp + src/runtime/native_main.cpp (XAudio2Manager::StreamSpeakerSamples wired to onSpeakerSamples)",
+        "tests/test_wiimote_feedback.cpp (speaker enable/mute/config and ADPCM-B + PCM8 decode assertions)"
+      ],
+      "notes": "Decodes Wiimote 4-bit Yamaha ADPCM and signed 8-bit PCM streams (up to 48 kHz) into a dedicated XAudio2 source voice. Mute stops host playback cleanly."
+    },
+    {
+      "id": "04.026",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Caricatore DOL",
+      "description": "segmenti, entry point, BSS",
+      "status": "done",
+      "evidence": [
+        "include/dol_loader.hpp (7 text + 11 data sections, entry point, BSS)",
+        "include/wii_runtime.hpp (BSS zeroing, section copy)",
+        "docs/evidence/fifa15-run.log (10 non-empty sections, EntryPoint 0x80006310)"
+      ],
+      "notes": "DOL and WBFS-embedded DOL loading works. No ELF entry support."
+    },
+    {
+      "id": "04.027",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Moduli REL e RSO",
+      "description": "relocation e collegamento dinamico",
+      "status": "wip",
+      "evidence": [
+        "include/rel_loader.hpp (RelModuleLoader::Parse/Apply)",
+        "include/rso_loader.hpp (RsoModuleLoader::Parse/Apply/GetExports: internal+external reloc tables, BE24 symbol ids, import/export symbol tables)",
+        "include/rel_runtime.hpp (LoadRelModuleFromMemory/LoadRelModuleFromDisc, LoadRsoModuleFromMemory/LoadRsoModuleFromDisc, LoadSelExportsFromMemory, RsoExportRegistry)",
+        "tools/generate_test_rel.py + tests/test_rel_loader.cpp",
+        "tests/test_asset_formats.cpp (synthetic RSO internal/external relocations, exports, unresolved import count)"
+      ],
+      "notes": "REL support is wired and tested with a synthetic module (all supported relocation types land at the expected addresses). RSO support is now implemented too (RsoModuleLoader: internal/external relocation tables, export/import symbol tables resolved by name through a shared registry seeded from loaded RSOs and the DOL SEL table; LoadRsoModuleFromMemory/Disc in rel_runtime). Loading a real game REL/RSO and calling its prolog on the FIFA 15 disc has not been exercised yet (FIFA 15 uses no REL/RSO modules)."
+    },
+    {
+      "id": "04.028",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Thread, mutex e code messaggi",
+      "description": "OSThread, OSMutex, OSMessageQueue",
+      "status": "wip",
+      "evidence": [
+        "include/wii_runtime.hpp (GuestFiber, EnsureBootFiber/EnsureIdleFiber, PPC_SetMSR yield)",
+        "docs/evidence/fifa15-run.log (two guest contexts 0x80113EB8 and 0x801142D0)"
+      ],
+      "notes": "OSThread switching works via Win32 fibers. OSMutex/OSMessageQueue rely on recompiled SDK code and have no dedicated hooks or stress test."
+    },
+    {
+      "id": "04.029",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Allocatori e heap",
+      "description": "MEM1 e MEM2, MEMAllocator",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (128 MB MEM1 / 64 MB MEM2, arenaLo/arenaHi, MEM2 arena at 0x90000800)",
+        "src/recompiler/main.cpp (malloc/memalign/sbrk hooks)"
+      ],
+      "notes": "MEM1 is expanded to 128 MB instead of the Wii's 24 MB. Allocator layout works for FIFA 15 but is not hardware-accurate."
+    },
+    {
+      "id": "04.030",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Allarmi e timer",
+      "description": "OSAlarm, OSGetTime",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (GetTimeBaseTicks, decrementer arming, DEC IRQ at 0x80000900, mftb)",
+        "docs/evidence/fifa15-run.log ([IRQ] DEC 0x80000900 fire)"
+      ],
+      "notes": "OSAlarm/OSGetTime run as recompiled SDK code over the emulated timebase/decrementer. No standalone alarm test."
+    },
+    {
+      "id": "04.031",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Video Interface (VI)",
+      "description": "modalità video, sincronizzazione, rapporto 4:3 e 16:9",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (VI retrace every ~16.7 ms, TFBL/BFBL XFB address, VI width register)",
+        "include/config_manager.hpp (aspectRatio default 16:9)",
+        "include/ios_ipc.hpp (SYSCONF IPL.AR=16:9, IPL.PGS=480p, IPL.E60=60Hz)",
+        "include/wii_runtime.hpp (VI_DCR handler: viRefreshHz/viBeamLines/xfbHeight from FMT, VI_DTV_STATUS readback, retrace period 60750000/viRefreshHz)",
+        "include/wii_types.hpp (ComputeLetterbox)",
+        "include/native_renderer_d3d12.hpp (SetDisplayAspect/SetInterlaced, letterbox viewport+scissor, bob field blanking in XFB upload)",
+        "tests/test_system_ios.cpp (ComputeLetterbox fit cases, ViInterlaced from VI_DCR NIN bit)",
+        "include/wii_runtime.hpp (TFBL/BFBL separate decode viTopFb/viBottomFb, FieldSeparated/GetFieldHost, half-frame field advancement in CheckPendingInterrupts)",
+        "include/native_renderer_d3d12.hpp (RenderFrame fieldMode: per-field line extraction via ViFieldSourceLine, half-height copy/UV, letterbox viewport)",
+        "tests/test_system_ios.cpp (TFBL/BFBL decode, field toggle at half-frame via CheckPendingInterrupts, field line mapping)",
+        "include/wii_runtime.hpp (VI vertical beam 0xCC00202C from viBeamEpochTb/timebase, frame period 60750000/viRefreshHz)",
+        "include/native_renderer_d3d12.hpp (xfbSnapshot memcpy before ConvertXfbToRgba)",
+        "src/runtime/native_main.cpp (presenter lockstep: upload+Present(1) per new TFBL seq or resize)",
+        "docs/evidence/cube-dol-run.log ([HOOKS] 4/41, [PROF2] step=0.0ms disp=0/0, [HEARTBEAT] loop nativo)"
+      ],
+      "notes": "VI_DCR format selection is honored: PAL (FMT=1) switches retrace to 50 Hz, beam to 625 lines and XFB height to 576; NTSC/MPAL stay at 60 Hz/480. TFBL/BFBL framebuffer addresses are decoded separately; in interlaced mode with separated field buffers the runtime advances fields at half-frame rate (top/bottom alternating, frame retrace IRQ only on the top field, viFieldSeq published) and the D3D12 presenter uploads/displays only the current field lines from its buffer (bob from separate buffers). Single-buffer interlaced video is woven (full frame), and the presenter letterboxes by display aspect. Field buffers are assumed to use the full-frame layout (field lines at even/odd positions in each buffer), matching VI fetch behavior. The VI vertical beam position (0xCC00202C) is derived from the real timebase (frame period 60750000/viRefreshHz), so a guest vsync poll waits for the next retrace instead of advancing on every read: guest and presenter stay locked to the same vsync and the XFB is quiescent while the presenter copies it. The D3D12 presenter snapshots the XFB (one memcpy) before the YUYV->RGBA conversion and uploads/presents one frame per new guest frame (Present(1)) instead of re-presenting the same buffer periodically."
+    },
+    {
+      "id": "04.032",
+      "category": "Librerie di sistema (SDK)",
+      "name": "File system del disco (DVD)",
+      "description": "DVDOpen, DVDRead, archivi ARC",
+      "status": "wip",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceDiscInterface /dev/di sector reads)",
+        "include/iso_fs_reader.hpp (FST VFS) and include/wbfs_reader.hpp (WBFS/ISO + AES partition)",
+        "include/u8_archive.hpp (U8Archive: node/string tables, directory walk, ReadFile)",
+        "tests/test_asset_formats.cpp (synthetic U8/ARC tree traversal and file reads)",
+        "docs/evidence/fifa15-run.log (diRead and FST files loaded from FIFA wbfs)"
+      ],
+      "notes": "DVD/FST and WBFS work. U8/ARC archives can be listed and read with the runtime U8Archive parser; games normally parse ARC files themselves from disc data already served via /dev/di. Only the DATA partition is mounted (no update partition)."
+    },
+    {
+      "id": "04.033",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Formati asset",
+      "description": "TPL, BRRES, BRLYT, U8",
+      "status": "wip",
+      "evidence": [
+        "include/tpl_parser.hpp (TplFile)",
+        "include/brres_parser.hpp (BrresFile ROOT directory + chunk walk, Tex0File, Mdl0File with sections/bones/arrays/materials/objects, BrlytFile sections/panes/groups)",
+        "include/u8_archive.hpp (U8Archive)",
+        "tests/test_asset_formats.cpp (synthetic BRRES with ROOT/Textures+3DModels folders, TEX0-in-MDAT, MDL0 v11 bones/positions/materials/objects, BRLYT pane tree)",
+        "include/brres_parser.hpp (Chr0File with AnimTrackData track decoding, Clr0File, Pat0File, Srt0File, Shp0File, Vis0File, Scn0File)",
+        "tests/test_asset_formats.cpp (synthetic CHR0/CLR0/PAT0/SRT0/SHP0/VIS0/SCN0 chunks with decoded channel/track/target values)",
+        "include/brres_parser.hpp (BrlytFile::ParseMaterials full NW4R material decode: flags bitfield counts/presence, TextureMap/SRT/TexCoordGen/ChannelControl/MaterialColor/SwapTable/Indirect/TEV/AlphaCompare/Blend blocks)",
+        "tests/test_asset_formats.cpp (synthetic BRLYT mat1 with all sub-blocks decoded and asserted)"
+      ],
+      "notes": "Host-side parsers implemented: TPL, U8/ARC, BRRES container directory (real ROOT/index-group layout), TEX0 v1/v2/v3, MDL0 (section-offset table by version, properties/extents, ResourceGroup sections with bones, vertex/normal/color/UV array headers, materials+layers, objects), BRLYT (sections, pane tree, groups, and full mat1 material bodies: bitfield-driven texture maps, SRTs, texcoord gens, channel control, material color, TEV swap table, indirect SRTs/stages, TEV stages, alpha compare, blend mode), and the NW4R animation chunks CHR0/CLR0/PAT0/SRT0/SHP0/VIS0/SCN0. Remaining: BRLYT/BRRES authoring (writeback) only."
+    },
+    {
+      "id": "05.034",
+      "category": "IOS e sistema operativo Wii",
+      "name": "File system NAND",
+      "description": "salvataggi, ISFS",
+      "status": "done",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceFileSystem: ISFS format/stats/mkdir/attr/delete/rename/create/readdir, mapped to nand/)",
+        "docs/evidence/fifa15-run.log (/dev/fs SYSCONF reads)",
+        "include/ios_ipc.hpp (DeviceFileSystem: persisted FSAttrBlock uid/gid/modes/attr, Dolphin-semantics READDIR with 13-byte slots)"
+      ],
+      "notes": "Filesystem is a host-folder mapping, not a raw NAND image. Save containers work; block-level NAND behavior is not modeled."
+    },
+    {
+      "id": "05.035",
+      "category": "IOS e sistema operativo Wii",
+      "name": "Ioctl del kernel IOS",
+      "description": "/dev/es, /dev/fs, /dev/di, /dev/stm",
+      "status": "wip",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceES, DeviceFileSystem, DeviceDiscInterface, DeviceStm: HandleEventHook/TriggerEvent/FlushPendingEvent, IOCTL_HOTRESET/SHUTDOWN/IDLEMODE/VI_DIMMING/LEDMODE)",
+        "docs/evidence/fifa15-run.log (IPC opens /dev/es, /dev/fs, /dev/stm)",
+        "include/ios_ipc.hpp (DeviceFileSystem: attrByPath persisted FSAttrBlock, ISFS_IOCTL_SETFILEVERCTRL/SHUTDOWN, READDIR 13-byte packed entries + count-only layout; DeviceES rewrite: BuildTicketView/BuildTmdView from disc partition ticket@0x0/TMD@0x2C0 or NAND content/title.tik|tmd, ScanTitles/StoredContentIds, DIGet* and stored-contents ioctls)",
+        "tests/test_system_ios.cpp (TestFsNicheIoctls/TestEsViewsIoctls: attr round-trip, SETFILEVERCTRL/SHUTDOWN/EINVAL, READDIR both layouts, GETUSAGE; synthetic ticket/TMD views, DIGet sizes/raw TMD, stored contents, title scan, GetTitleDir)",
+        "include/ios_ipc.hpp (DeviceES content table + OpenContentByIndexTid over content/<id>.app; import state machine ADDTICKET/ADDTMD/ADDTITLESTART/ADDCONTENTSTART/DATA/FINISH/ADDTITLEFINISH/CANCEL with nand/import staging merged into nand/title; DeleteTitle/DeleteTicket/DeleteTitleContent/DeleteContent/DeleteSharedContent; LAUNCH launchedTid)",
+        "tests/test_system_ios.cpp (TestEsContentIoctls: Open/Read/Seek/Close over synthetic .app contents, error paths, OpenActiveTitleContent, LAUNCH/GetTitleId, full ADDTICKET+ADDTMD+ADDTITLESTART+ADDCONTENT*+ADDTITLEFINISH import into NAND, ADDTITLECANCEL rejection while a content is in flight, delete operations)"
+      ],
+      "notes": "/dev/es, /dev/fs and /dev/di are functional; /dev/stm immediate/eventhook are implemented (async eventhook, hot-reset/shutdown/idle ioctls, VI dimming, LED mode). Niche ES/FS ioctls covered: FS SETFILEVERCTRL/SHUTDOWN stubs, persisted FSAttrBlock uid/gid/modes/attr across CREATEDIR/CREATEFILE/SETATTR/GETATTR, Dolphin-style READDIR (13-byte slots, packed names, 2in/2out and count-only layouts), GETUSAGE; ES GetTicketViews/GetTMDViews built from real disc/NAND ticket+TMD blobs (TicketView 0xD8 / TMD view layouts), DIGetTMDViewSize/View, DIGetTicketView, DIGetTMDSize/TMD, GetStoredTMDSize/TMD, GetTitleContents(/Count) and GetStoredContents(/Count) from TMD records intersected with NAND .app content files, GetTitles/GetOwnedTitles(+counts) by scanning nand/title, GetConsumption=0, GetBoot2Version=4, ticket-size-from-view. ES content streams implemented over NAND .app files (OpenContent/OpenActiveTitleContent/ReadContent/SeekContent/CloseContent with Dolphin vector shapes and cfd/byte-count return values, content table by smallest free fd) and minimal title import (ADDTICKET writes content/title.tik, ADDTMD sets the import TMD context, ADDTITLESTART requires the ticket and stages into nand/import, ADDCONTENTSTART/DATA/FINISH buffers one content (size-checked against its TMD record, stored raw without title-key decryption or SHA1 verification), ADDTITLEFINISH merges staging into nand/title preserving the ticket and checks required contents for system titles, ADDTITLECANCEL drops staging), plus DeleteTitle/DeleteTicket/DeleteTitleContent/DeleteContent/DeleteSharedContent and LAUNCH fixing the active title used by OpenActiveTitleContent/GetTitleId. DIVerify now returns ES_EINVAL like Dolphins ioctl. Still missing: real signature verification (DIVerify internals/cert store), title-key AES decryption and SHA1 checks during ADDCONTENTFINISH, device certificate chain content, shared-content map bookkeeping."
+    },
+    {
+      "id": "05.036",
+      "category": "IOS e sistema operativo Wii",
+      "name": "Lettore SD e USB",
+      "description": "/dev/sdio, /dev/usb",
+      "status": "wip",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceSdio; DeviceUsbOh0 root/device fds with VirtualUsbKeyboard descriptors and CTRLMSG/INTRMSG; DeviceUsbHid HIDv5 GETVERSION/GETDEVICECHANGE/GETDEVPARAMS/CTRLMSG/INTRMSG; DeviceUsbVen USBv5 empty enumeration)",
+        "tests/test_system_ios.cpp (OH0 device list+RHDESCA+descriptor/interrupt transfers, HIDv5 device-change/params/control/interrupt, VEN empty)",
+        "docs/evidence/fifa15-run.log ([BT-HID] reports)"
+      ],
+      "notes": "SDIO front slot is implemented (/dev/sdio on a host sd.img). USB stack: /dev/usb/oh1 BT HID works; /dev/usb/oh0 (USBv0 host with a virtual HID keyboard: device list, insertion hooks, control/interrupt transfers from the host keyboard), /dev/usb/hid (HIDv5 enumeration, GETDEVPARAMS, control/interrupt transfers) and /dev/usb/ven (USBv5 with correct empty enumeration: no vendor devices attached) are implemented. Real host USB devices (instruments, Wii Speak, storage) are not bridged."
+    },
+    {
+      "id": "05.037",
+      "category": "IOS e sistema operativo Wii",
+      "name": "Impostazioni di sistema",
+      "description": "SYSCONF, lingua, regione, Mii",
+      "status": "wip",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceSysconfFile builds SCv0 with IPL.AR/LNG/PGS/E60/SND and BT pairs; DeviceSettingFile)",
+        "docs/evidence/fifa15-run.log (/shared2/sys/SYSCONF and setting.txt reads)",
+        "include/mii_data.hpp (MakeDefaultMii, MiiCrc16, BuildRflDb, BuildWiimoteMiiBlocks)",
+        "include/ios_ipc.hpp (DeviceFileSystem::SeedMiiDatabase on RFL_DB.dat open; DeviceUsbBt miiBlocks served at EEPROM 0x0FCA and persisted to mii.bin)",
+        "tests/test_system_ios.cpp (default Mii fields, RFL_DB CRC/layout, FS seeding without overwrite, Wiimote memory RNCD read)"
+      ],
+      "notes": "SYSCONF and setting.txt synthetic data are valid. The Mii database is now seeded and served: /shared2/menu/FaceLib/RFL_DB.dat (0x1F1E0 bytes, RNOD/RNHD areas, CRC16) is created on first open via /dev/fs, games can read/write it through the NAND host-folder mapping, and the Wiimote-memory Mii blocks (two 752-byte RNCD blocks at 0xFCA) are served through BT HID memory reads/writes persisted in mii.bin. The Mii Channel title itself is not emulated."
+    },
+    {
+      "id": "05.038",
+      "category": "IOS e sistema operativo Wii",
+      "name": "Rete",
+      "description": "socket (SO), NCD, DNS",
+      "status": "wip",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceNetIPTop, DeviceNetKd with wc24Stage state machine and WC24 error codes in buffer, DeviceNetNcd)",
+        "tests/test_system_ios.cpp (SO loopback, KD startup/user-id sequence, WC24 mail/download error paths, NCD config round-trip)",
+        "docs/evidence/fifa15-run.log (IPC open of /dev/net/kd/request)"
+      ],
+      "notes": "SO sockets, KD startup/lock, NCD manage and DNS via host resolver are implemented. WC24 account state machine and error paths now match Dolphin: GENERATED_USER_ID/REGISTER_USER_ID transitions with WC24_ERR_ID_GENERATED/ID_REGISTERED codes written to the output buffer with IPC_SUCCESS, CHECK_MAIL/DOWNLOAD_NOW_EX return WC24_ERR_BROKEN (no mailbox/DL list), SEND_MAIL returns WC24_ERR_SERVER (defunct WC24 servers), RECEIVE_MAIL is a no-write success. Remaining: actual WC24 mail/download traffic (servers shut down since 2013) and raw ICMP ping privileges."
+    },
+    {
+      "id": "05.039",
+      "category": "IOS e sistema operativo Wii",
+      "name": "Gestione energia",
+      "description": "reset, spegnimento, pulsante POWER",
+      "status": "done",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceStm for /dev/stm/immediate & /dev/stm/eventhook: 0x1000 async hook, 0x2001..2004 reset/shutdown/idle, 0x3002 release, 0x5001 dimming)",
+        "include/wii_runtime.hpp + src/runtime/native_main.cpp (PI RSWST bit 16 on 0xCC003000, WM_CLOSE POWER event + fallback timeout, F9 RESET event)",
+        "tests/test_wiimote_feedback.cpp (async STM eventhook, RESET/POWER delivery, release and shutdown tests)"
+      ],
+      "notes": "Delivers POWER (0x00000800) and RESET (0x00020000) events through async /dev/stm/eventhook with immediate shutdown/hot-reset IOCTL support and host window wiring. Standby idle mode exits the host runtime."
+    },
+    {
+      "id": "06.040",
+      "category": "Input",
+      "name": "Pulsanti del Wiimote",
+      "description": "A, B, 1, 2, D-pad, +, −, Home",
+      "status": "done",
+      "evidence": [
+        "include/input_manager.hpp (InputManager::Poll: XInput + keyboard + mouse for A/B/1/2/±/Home/D-pad)",
+        "include/ios_ipc.hpp (DeviceUsbBt pad.buttons -> HID reports)",
+        "docs/evidence/fifa15-run.log ([BT-HID] input reports)"
+      ],
+      "notes": "Host mapping is fixed and only slot 0 is fed. No remapping UI."
+    },
+    {
+      "id": "06.041",
+      "category": "Input",
+      "name": "Puntatore IR",
+      "description": "posizione tramite barra sensore, mappato su mouse",
+      "status": "done",
+      "evidence": [
+        "include/input_manager.hpp (mouse position -> irX/irY, right-stick fallback)",
+        "include/ios_ipc.hpp (WriteIr10/WriteIr12, 10B/12B IR reports)"
+      ],
+      "notes": "IR is a single synthesized dot pair from host mouse coordinates. Real sensor-bar blob tracking and camera sensitivity are not modeled."
+    },
+    {
+      "id": "06.042",
+      "category": "Input",
+      "name": "Accelerometro",
+      "description": "KPAD e WPAD, scuotimento e inclinazione",
+      "status": "done",
+      "evidence": [
+        "include/input_manager.hpp (VirtualWiimoteState accel from IR tilt + shake decay, gyro from mouse velocity/right stick)",
+        "include/ios_ipc.hpp (WriteAccel report bytes, accelerometer calibration read at 0x16)",
+        "tests/test_system_ios.cpp (Nunchuk accel bytes; accel synthesis is in InputManager::Poll)"
+      ],
+      "notes": "Accelerometer is synthesized from host input: IR/mouse position gives tilt, fast mouse motion injects a decaying shake impulse, right stick adds tilt/gyro rates. Values reach the guest through the standard accel report bytes and calibration."
+    },
+    {
+      "id": "06.043",
+      "category": "Input",
+      "name": "Nunchuk",
+      "description": "stick e accelerometro",
+      "status": "done",
+      "evidence": [
+        "include/input_manager.hpp (nunchukStickX/Y, btnC/btnZ, nunchukAccelX/Y/Z from stick tilt)",
+        "include/ios_ipc.hpp (Nunchuk extension ID/calibration, WriteExt6 accel bytes, PackNunchukPt6 passthrough)",
+        "tests/test_system_ios.cpp (Nunchuk accel report bytes 154/102/164 for (0.5,-0.5,0.707)g)"
+      ],
+      "notes": "Stick, C/Z buttons and the Nunchuk accelerometer all reach the guest: accel is synthesized from stick inclination (rest 0x80/0x80/0xB3) and exposed in extension reports and MotionPlus passthrough packing. Extension type is selected at startup from config (no hot-plug events)."
+    },
+    {
+      "id": "06.044",
+      "category": "Input",
+      "name": "Classic Controller",
+      "description": "stick analogici e trigger",
+      "status": "done",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceUsbBt Classic ID 00 00 A4 20 01 01, 0xA40020 calibration, WriteExt6 report format)",
+        "include/input_manager.hpp + include/config_manager.hpp + src/runtime/native_main.cpp (dual sticks, triggers, buttons, extension=classic config)",
+        "tests/test_wiimote_feedback.cpp (Classic ID/calibration/packed 6-byte HID report and config round-trip)"
+      ],
+      "notes": "Classic Controller reports, dual sticks, analog triggers, all 15 buttons and extension config/wiring work across XInput, keyboard and virtual BT HID. Classic Controller Pro works via the same 0x01 report format."
+    },
+    {
+      "id": "06.045",
+      "category": "Input",
+      "name": "Wii MotionPlus",
+      "description": "giroscopio",
+      "status": "done",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceUsbBt MotionPlus: A60000 register reads ID 00 00 A6 20 00 05 + calibration when inactive, HID error 0x07 when active, activation writes 04/05/07 to A600FE, deactivation via 0x55 to A400F0, PackMp6 gyro packing, PackNunchukPt6/PackClassicPt6 passthrough)",
+        "include/input_manager.hpp (gyroPitch/Yaw/Roll synthesized from mouse velocity and right stick)",
+        "src/runtime/native_main.cpp (gyro/nunchukAccel sync into btPadInput[0])",
+        "tests/test_system_ios.cpp (MP ID/calibration/activation/error, gyro report packing, passthrough alternation)"
+      ],
+      "notes": "Full MotionPlus: detection, activation (mode 4), Nunchuk passthrough (5) and Classic passthrough (7) with interleaved report packing, deactivation restores the plugged extension. Gyro rates are synthesized from host mouse/stick input (no physical IMU)."
+    },
+    {
+      "id": "06.046",
+      "category": "Input",
+      "name": "Rumble e LED del Wiimote",
+      "description": "vibrazione e indicatore giocatore",
+      "status": "done",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceUsbBt::HandleAclOut decodes 0x11 LEDs and bit-0 rumble on 0x10-0x1A; BuildStatusReport reflects LED flags)",
+        "include/input_manager.hpp (InputManager::ApplyFeedback/Shutdown -> XInputSetState; FormatWiimoteWindowTitle)",
+        "src/runtime/native_main.cpp (syncs playerLeds/rumble to g_Input.ApplyFeedback and SetWindowTextW; calls g_Input.Shutdown on exit)",
+        "tests/test_wiimote_feedback.cpp + docs/evidence/fifa15-run.log ([BT-HID] LED=0x1 rumble=0 on FIFA 15)"
+      ],
+      "notes": "Player 1-4 LEDs and rumble are wired to the window title indicator and XInput slot 0. Only slot 0 is mapped, matching InputManager."
+    },
+    {
+      "id": "06.047",
+      "category": "Input",
+      "name": "Controller GameCube",
+      "description": "porte PAD per i giochi retrocompatibili",
+      "status": "done",
+      "evidence": [
+        "include/wii_runtime.hpp (SiPadInput[4], HandleSiRead/Write across 0xCC/0xCD006400-FF, SIPOLL/SICOMCSR/SISR W1C, SI PI IRQ 0x08)",
+        "include/input_manager.hpp + src/runtime/native_main.cpp (XInput 0-3 + keyboard/mouse -> siPadInput[0..3] & siRumble feedback)",
+        "tests/test_wiimote_feedback.cpp (0x00/0x40/0x41/0x42 Joybus commands, SIPOLL RDST clear, NOREP, PI IRQ and multi-slot InputManager tests)"
+      ],
+      "notes": "Standard GameCube controller commands (GetType 0x09000000, Poll, Origin, Recalibrate), SIPOLL auto-polling, SI IRQ 0x08 and rumble across ports 0-3 work. Specialized peripherals (GBA/DK Bongos/wavebird/keyboard) return NOREP."
+    },
+    {
+      "id": "07.048",
+      "category": "Strumenti del progetto",
+      "name": "Lettore e analizzatore di eseguibili",
+      "description": "parsing DOL, mappa dei simboli",
+      "status": "done",
+      "evidence": [
+        "include/dol_loader.hpp (DolExecutable::LoadFromFile/LoadFromMemory: 7 text + 11 data slots, entry/BSS)",
+        "include/symbol_map_importer.hpp (SymbolMapImporter::LoadMapFile)",
+        "src/recompiler/main.cpp (--symbols)",
+        "docs/evidence/fifa15-run.log (DOL loaded from WBFS, EntryPoint 0x80006310)"
+      ],
+      "notes": "Map importer supports CodeWarrior/Ghidra/Dolphin text formats. No PDB/ELF symbol reader."
+    },
+    {
+      "id": "07.049",
+      "category": "Strumenti del progetto",
+      "name": "Ricompilatore statico PPC → x86-64",
+      "description": "generazione del codice nativo",
+      "status": "done",
+      "evidence": [
+        "src/recompiler/main.cpp (C++ codegen, hooks, dispatch table)",
+        "include/ppc_lifter.hpp (AOT lifter)",
+        "tests/test_codegen_split.cpp (synthetic DOL -> recompiled_game.cpp split)",
+        "docs/evidence/fifa15-run.log ([DOL] Caricato ... .wbfs; [PROF] xfb=120(60.0fps))"
+      ],
+      "notes": "Generated code is tightly coupled to the runtime headers. No standalone LLVM backend or non-Windows output. Only static (AOT) recompilation exists: no JIT."
+    },
+    {
+      "id": "07.050",
+      "category": "Strumenti del progetto",
+      "name": "Test di regressione",
+      "description": "suite di homebrew per ogni funzione",
+      "status": "wip",
+      "evidence": [
+        "tools/test_emu.py (PPC instruction emulation harness)",
+        "tools/test_resolver.py (signature resolver test)",
+        "tools/generate_test_dol.py (synthetic DOL generator)"
+      ],
+      "notes": "Tooling exists but there is no homebrew regression suite covering each subsystem. Add automated GX/AX/IPC tests."
+    },
+    {
+      "id": "07.051",
+      "category": "Strumenti del progetto",
+      "name": "Pagina di compatibilità",
+      "description": "elenco giochi con stato di avvio e giocabilità",
+      "status": "done",
+      "evidence": [
+        "docs/COMPATIBILITY.md (una riga reale: FIFA 15 EUR, AOT, verifica 2026-12-07, hook libogc 0/41)"
+      ],
+      "notes": "Pagina creata con un solo titolo verificato. Nessuna percentuale di compatibilità: la tabella cresce solo con segnalazioni corredate da DOL, log, screenshot e riga [PROF]."
+    }
+  ],
+  "extra_items": [
+    {
+      "id": "X002",
+      "category": "GPU Hollywood (GX)",
+      "name": "Renderer DirectX 12 (GX su GPU) e presentazione XFB",
+      "description": "backend GX DirectX 12 (rasterizzazione, TEV, blend/z, alpha-test, fog ed EFB su GPU) con fallback CPU; il presenter D3D12 mostra l XFB in quad fullscreen YUYV->RGBA con VSync",
+      "status": "done",
+      "evidence": ["include/gx_d3d12_backend.hpp (GxD3d12Backend: EFB GPU, codegen HLSL TEV+indirect, texture/PSO cache)", "include/gx_fifo.hpp (IGxHwBackend + hook in FlushRasterBatch/ExecuteEFBCopy)", "tests/test_gx_d3d12.cpp + tests/test_gx_d3d12_gpu.cpp", "include/native_renderer_d3d12.hpp (D3D12Renderer::Initialize/RenderFrame, YUYV->RGBA, Present(1,0))"],
+      "notes": "GX front-end (FIFO/CP/XF/lighting) resta su CPU; rasterizzazione/TEV/EFB su GPU DirectX 12 via gx_backend=d3d12 (default) o WII_GX_BACKEND; batch rifiutati ripiegano sul rasterizzatore CPU. Smoke asciiodyssey frame 25: XFB CPU vs D3D12 97.4% byte identici (MAD 0.07)."
+    },
+    {
+      "id": "X003",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Immagini disco WBFS/ISO e VFS FST",
+      "description": "mount di WBFS, ISO e cartelle estratte con partizione DATA e FST",
+      "status": "done",
+      "evidence": [
+        "include/wbfs_reader.hpp (DiscImageReader::Open/ReadPartition, AES partition)",
+        "include/iso_fs_reader.hpp (WiiFileSystem::MountFromFST/MountExtractedFolder)",
+        "docs/evidence/fifa15-run.log ([DOL] Caricato ... .wbfs, 10 sezioni)"
+      ],
+      "notes": "WBFS and ISO DATA partitions work. No update partition, ARC or NAND title installation."
+    },
+    {
+      "id": "X004",
+      "category": "Librerie di sistema (SDK)",
+      "name": "Resolver di firme libogc",
+      "description": "riconoscimento e hook delle funzioni libogc/newlib per firma",
+      "status": "wip",
+      "evidence": [
+        "include/libogc_resolver.hpp (ResolveLibogcSymbols)",
+        "include/libogc_signatures.hpp (signature table)",
+        "include/libogc_cluster.hpp (inlinedImports: varianti libogc inline senza simbolo separato)",
+        "tests/test_libogc_resolver.cpp (TestInlinedVideoVariants: video_setnextfb/video_waitvsync inlined su DOL sintetico)",
+        "docs/evidence/fifa15-run.log ([HOOKS] Funzioni libogc agganciate: 0/41)",
+        "docs/evidence/cube-dol-run.log ([HOOKS] 4/41; [LIBOGC] inlined video_setnextfb/video_waitvsync)"
+      ],
+      "notes": "Resolver is wired but FIFA 15 (RVL SDK) matched 0/41 signatures. Regenerate signatures or add RVL-SDK signatures. On the bare-metal libogc target cube.dol the resolver matches 4/41 (crt0, video_init and the inlined variants of video_setnextfb/video_waitvsync); the other 29 keys do not exist in that binary."
+    },
+    {
+      "id": "X005",
+      "category": "Input",
+      "name": "Stack Bluetooth virtuale (HCI/L2CAP/HID)",
+      "description": "emulazione del dongle USB Broadcom e del Wiimote/Nunchuk",
+      "status": "done",
+      "evidence": [
+        "include/ios_ipc.hpp (DeviceUsbBt: HandleHciCmd/HandleAclOut/BuildStatusReport/PushPeriodicInputReport/WriteExt6/DecodeSpeakerData)",
+        "tests/test_wiimote_feedback.cpp (LED, rumble, status, Classic Controller and Wiimote speaker HID tests)",
+        "include/ios_ipc.hpp (DeviceUsbBt MotionPlus A60000/A400F0/A600FE handling, PackMp6/PackNunchukPt6/PackClassicPt6)"
+      ],
+      "notes": "HCI/L2CAP/HID, Nunchuk, Classic Controller, speaker output, extension encryption and MotionPlus (activation + passthrough) all work. See 06.045 for the MotionPlus details."
+    },
+    {
+      "id": "X006",
+      "category": "Strumenti del progetto",
+      "name": "Motore mod (widescreen/FPS/FOV)",
+      "description": "hook C++ e patch di aspect ratio, framerate e FOV",
+      "status": "wip",
+      "evidence": [
+        "include/mod_engine.hpp (ModEngine::RegisterPreHook/RegisterPostHook, PatchProjectionMatrix)",
+        "src/runtime/native_main.cpp (g_ModEngine.RegisterPreHook(0x80024C60))"
+      ],
+      "notes": "Hooks are used for diagnostics. PatchProjectionMatrix and framerate/FOV patches are not wired into the GX pipeline."
+    },
+    {
+      "id": "X007",
+      "category": "Strumenti del progetto",
+      "name": "Profiler runtime",
+      "description": "contatori FPS, passi CPU, tempi GX/AX e heartbeat",
+      "status": "done",
+      "evidence": [
+        "include/wii_types.hpp (ProfCounters, g_Prof, ProfUs)",
+        "src/runtime/native_main.cpp ([PROF] and [HEARTBEAT] logging)",
+        "docs/evidence/fifa15-run.log ([PROF] xfb=120(60.0fps) ... gxProc/gxRast/gxTex)"
+      ],
+      "notes": "Per-subsystem timings are coarse and always-on; there is no in-game overlay or export."
+    },
+    {
+      "id": "X008",
+      "category": "Strumenti del progetto",
+      "name": "WiiRecomp Studio (GUI)",
+      "description": "GUI Win32 per selezionare il DOL, ricompilare e avviare il gioco",
+      "status": "done",
+      "evidence": [
+        "src/gui/main_gui.cpp (Windows Win32 Studio: browse, CompilationTask: wiirecomp -> CMake -> Game_Native, launch)",
+        "src/gui/main_gui_qt.cpp (Linux Qt6 Studio: same flow, embedded runtime workspace)",
+        "installer/WiiRecompStudio.iss + installer/linux/install.sh (per-OS customizable installation)"
+      ],
+      "notes": "Single flow on Windows and Linux: browse the .dol/.wbfs/.iso, run the static AOT build with CMake, launch Game_Native.exe (Windows) or Game_Native (Linux). No compiler-free export path. No per-game profile editor yet."
+    },
+    {
+      "id": "X009",
+      "category": "Input",
+      "name": "Backend input host (XInput/tastiera/mouse)",
+      "description": "mappatura di gamepad, tastiera e mouse sullo stato Wiimote/Nunchuk",
+      "status": "done",
+      "evidence": [
+        "include/input_manager.hpp (InputManager::Poll: XInput slots 0-3, keyboard, mouse, dual sticks/triggers)",
+        "include/config_manager.hpp + src/runtime/native_main.cpp (btPadInput[0] for Nunchuk/Classic + siPadInput[0..3] and rumble feedback for GameCube PAD)"
+      ],
+      "notes": "Supports Wiimote, Nunchuk and Classic Controller on slot 0 plus GameCube controller ports 0-3 via XInput/keyboard/mouse. No GUI remapper yet."
+    }
+  ]
+}

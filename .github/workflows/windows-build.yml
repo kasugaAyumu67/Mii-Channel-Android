@@ -1,0 +1,183 @@
+name: Windows and Linux build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -S . -B build --trace-expand -A x64 -DWII_BUILD_TESTS=OFF -DWII_VERBOSE_BUILD_LOG=ON
+      - name: Build Studio
+        run: cmake --build build --config Release --verbose --target WiiRecomp_Studio -- /verbosity:diagnostic
+      - name: Build Studio installer
+        shell: pwsh
+        run: |
+          $header = Get-Content src/gui/studio_version.hpp -Raw
+          if ($header -notmatch 'kStudioVersion\[\] = "(\d+\.\d+\.\d+)"') { throw "Versione Studio non trovata" }
+          $version = $Matches[1]
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Il tag non corrisponde alla versione Studio $version"
+          }
+          $studio = (Resolve-Path build/Release/WiiRecomp_Studio.exe).Path
+          $ascii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($studio))
+          if (-not $ascii.Contains($env:GITHUB_SHA)) { throw "Studio non contiene il commit $env:GITHUB_SHA" }
+          $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --version=6.7.1 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Installazione di Inno Setup fallita" }
+          }
+          $output = New-Item -ItemType Directory -Force build/installer
+          $env:WII_STUDIO_VERSION = $version
+          $env:WII_STUDIO_EXE = $studio
+          & $iscc "/O$($output.FullName)" installer/WiiRecompStudio.iss
+          if ($LASTEXITCODE -ne 0) { throw "Compilazione installer fallita" }
+          if (-not (Test-Path build/installer/WiiRecomp_Studio_Setup.exe)) { throw "Installer mancante" }
+      - name: Test Studio installer
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path build/installer/WiiRecomp_Studio_Setup.exe).Path
+          $testDir = Join-Path $env:RUNNER_TEMP "WiiRecompStudioSmoke-$env:GITHUB_RUN_ID"
+          $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$testDir`"")
+          foreach ($attempt in 1..2) {
+            $process = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Installazione fallita ($attempt): $($process.ExitCode)" }
+            if (-not (Test-Path (Join-Path $testDir 'WiiRecomp_Studio.exe'))) { throw "Studio non installato" }
+          }
+          $uninstaller = Join-Path $testDir 'unins000.exe'
+          if (-not (Test-Path $uninstaller)) { throw "Disinstallatore mancante" }
+          $process = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($process.ExitCode -ne 0 -or (Test-Path (Join-Path $testDir 'WiiRecomp_Studio.exe'))) {
+            throw "Disinstallazione fallita: $($process.ExitCode)"
+          }
+      - name: Upload Studio installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: WiiRecomp-Studio-Setup-Windows
+          path: build/installer/WiiRecomp_Studio_Setup.exe
+          if-no-files-found: error
+      - name: Upload Studio executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: WiiRecomp-Studio-Windows-Exe
+          path: build/Release/WiiRecomp_Studio.exe
+          if-no-files-found: error
+
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake g++ pkg-config qt6-base-dev libsdl2-dev libssl-dev xvfb
+      - name: Configure native Linux build
+        run: cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DWII_BUILD_TESTS=ON
+      - name: Build native Linux Studio and tests
+        run: cmake --build build-linux --parallel
+      - name: Run Linux regression tests
+        run: ctest --test-dir build-linux --output-on-failure
+      - name: Verify native Studio ELF
+        shell: bash
+        run: |
+          set -euo pipefail
+          studio="$PWD/build-linux/Release/WiiRecomp_Studio"
+          file "$studio" | grep -q 'ELF 64-bit'
+          if ! LC_ALL=C grep -aqF "$GITHUB_SHA" "$studio"; then
+            echo "Studio non contiene il commit $GITHUB_SHA" >&2
+            exit 1
+          fi
+      - name: Build native Linux AppImage
+        shell: bash
+        run: bash installer/linux/build-appimage.sh build-linux/Release/WiiRecomp_Studio build/appimage/WiiRecomp_Studio-x86_64.AppImage
+      - name: Smoke test AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage="$PWD/build/appimage/WiiRecomp_Studio-x86_64.AppImage"
+          test -x "$appimage"
+          export XDG_DATA_HOME="$RUNNER_TEMP/wiirecomp-data"
+          cd "$RUNNER_TEMP"
+          status=0
+          timeout --kill-after=5s 30s xvfb-run -a "$appimage" --appimage-extract-and-run >"$RUNNER_TEMP/appimage.log" 2>&1 || status=$?
+          if [ "$status" -ne 124 ] && [ "$status" -ne 137 ]; then
+            cat "$RUNNER_TEMP/appimage.log"
+            exit 1
+          fi
+          if ! find "$XDG_DATA_HOME/WiiRecomp" -name .studio-ready | grep -q .; then
+            cat "$RUNNER_TEMP/appimage.log"
+            echo "Runtime incorporato non estratto" >&2
+            exit 1
+          fi
+      - name: Test Linux install script
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/wiirecomp-install"
+          bash installer/linux/install.sh --appimage "$PWD/build/appimage/WiiRecomp_Studio-x86_64.AppImage" --prefix "$prefix"
+          test -x "$prefix/bin/WiiRecomp_Studio"
+          test -f "$prefix/share/applications/wii-recomp-studio.desktop"
+          bash installer/linux/install.sh --prefix "$prefix" --uninstall
+          test ! -e "$prefix/bin/WiiRecomp_Studio"
+      - name: Upload Studio AppImage
+        uses: actions/upload-artifact@v7
+        with:
+          name: WiiRecomp-Studio-AppImage
+          path: build/appimage/WiiRecomp_Studio-x86_64.AppImage
+          if-no-files-found: error
+
+  tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure tests
+        run: cmake -S . -B build-tests -A x64 -DWII_BUILD_TESTS=ON
+      - name: Build tests
+        run: cmake --build build-tests --config Release --target WiiRecomp_Tests -- /m
+      - name: Run regression tests
+        run: ctest --test-dir build-tests -C Release --output-on-failure
+
+  release-assets:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, appimage]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: WiiRecomp-Studio-Setup-Windows
+          path: dist/windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: WiiRecomp-Studio-AppImage
+          path: dist/linux
+      - name: Publish Studio assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $setup = 'dist/windows/WiiRecomp_Studio_Setup.exe'
+          $appimage = 'dist/linux/WiiRecomp_Studio-x86_64.AppImage'
+          if (-not (Test-Path $setup) -or (Get-Item $setup).Length -lt 100KB) { throw "Installer mancante o incompleto" }
+          if (-not (Test-Path $appimage) -or (Get-Item $appimage).Length -lt 10MB) { throw "AppImage mancante o incompleto" }
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --verify-tag --title $env:TAG --generate-notes
+            if ($LASTEXITCODE -ne 0) { throw "Creazione release fallita" }
+          }
+          gh release upload $env:TAG $setup $appimage --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Caricamento asset fallito" }
+          gh release view $env:TAG --json assets --jq '.assets[] | "\(.name) \(.size)"'

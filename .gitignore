@@ -1,0 +1,61 @@
+# Disc Images
+*.wbfs
+*.iso
+*.dol
+*.rel
+
+# Build & Binary Directories
+build/
+build-clangd/
+build-linux/
+bin/
+out/
+.vs/
+*.user
+
+# Compiled Artifacts & Object Files
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.lib
+*.dll
+
+# Logs, Dumps & Temporary Test Files
+*.log
+!docs/evidence/*.log
+*.bin
+dolphin_out.txt
+test_recomp.cpp
+run_test.ps1
+*.dol
+
+# Python Cache
+__pycache__/
+*.pyc
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Runtime Captures & Scratch Test Files
+*.png
+*.bmp
+*_output.txt
+nand/
+run_diag/
+run_out/
+channel-test/
+sd.img
+tools/scratch/boot2_recompiled*
+dummy.cpp
+test.cpp
+test_out.cpp
+test_res.cpp
+test_recompiled.cpp
+game_path.txt
+
+# Generated game code (created locally by WiiRecomp Studio or wiirecomp.exe)
+recompiled_game*.cpp
+recompiled_game_shared.hpp
