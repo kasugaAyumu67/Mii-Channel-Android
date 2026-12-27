@@ -73,3 +73,6 @@ local.properties
 
 # Launcher icons of the Android app (not the game assets)
 !app/src/main/res/**/*.png
+
+# Native build of the Android app (CMake)
+.cxx/

@@ -1,5 +1,6 @@
 // Runtime nativo Linux: finestra/presenter SDL2, audio SDL2, input SDL2.
 #include <SDL.h>
+#include <SDL_main.h>  // on Android this renames main to SDL_main, which SDLActivity calls
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include "input_sdl.hpp"
 #include "config_manager.hpp"
 #include "mod_engine.hpp"
+#include "android_bootstrap.hpp"
 
 namespace WiiPort {
     NativeWiiRuntime g_Memory;
@@ -111,6 +113,7 @@ static bool SaveXfbBmp(const uint8_t* xfb, const std::string& filename, uint32_t
 int main(int argc, char** argv) {
     __argc = argc;
     __argv = argv;
+    WiiPort::Android::EnterDataDirectory(argc, argv);
 
     FILE* fInit = fopen("native_runtime.log", "w");
     const bool logTruncated = (fInit != nullptr);
@@ -602,5 +605,6 @@ int main(int argc, char** argv) {
     SDL_Quit();
     Log("[PHASE 9/9] Chiusura completata con successo.");
     std::cout.flush();
+    WiiPort::Android::FlushLogs();
     std::_Exit(0);
 }

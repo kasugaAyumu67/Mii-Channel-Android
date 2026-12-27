@@ -9,7 +9,21 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
+#ifdef WII_NO_OPENSSL
+// Android build: the NDK ships no OpenSSL. Only encrypted WBFS partitions need AES,
+// so these stubs make every cipher call fail and the callers already handle that path.
+// The Mii Channel is loaded from its .dol and never goes through this code.
+struct EVP_CIPHER_CTX {};
+inline EVP_CIPHER_CTX* EVP_CIPHER_CTX_new() { return nullptr; }
+inline void EVP_CIPHER_CTX_free(EVP_CIPHER_CTX*) {}
+inline const void* EVP_aes_128_cbc() { return nullptr; }
+inline int EVP_DecryptInit_ex(EVP_CIPHER_CTX*, const void*, void*, const unsigned char*, const unsigned char*) { return 0; }
+inline int EVP_CIPHER_CTX_set_padding(EVP_CIPHER_CTX*, int) { return 0; }
+inline int EVP_DecryptUpdate(EVP_CIPHER_CTX*, unsigned char*, int*, const unsigned char*, int) { return 0; }
+inline int EVP_DecryptFinal_ex(EVP_CIPHER_CTX*, unsigned char*, int*) { return 0; }
+#else
 #include <openssl/evp.h>
+#endif
 #endif
 #include <cstdint>
 #include <cstring>

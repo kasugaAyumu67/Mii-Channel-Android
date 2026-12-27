@@ -1,49 +1,31 @@
 package com.miichannel.android;
 
-import android.app.Activity;
-import android.os.Bundle;
-import android.view.View;
-import android.view.WindowInsetsController;
-import android.view.WindowManager;
+import java.io.File;
+
+import org.libsdl.app.SDLActivity;
 
 /**
  * Entry point of the Mii Channel Android port.
  *
- * This first milestone only proves the pipeline (fullscreen, name, icon, ultrawide).
- * The WiiRecomp runtime (native library and touch overlay) is wired in later.
+ * SDLActivity loads libSDL2.so and then libmain.so, which holds the WiiRecomp runtime and the
+ * recompiled game (see app/src/main/cpp/CMakeLists.txt). SDL calls SDL_main() on a native thread
+ * and passes the app's data directory as argv[1]: the runtime moves there, so config.ini, boot.dol
+ * and nand/ are read from it (see docs/ANDROID.md for where to put them).
  */
-public class MainActivity extends Activity {
+public class MainActivity extends SDLActivity {
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        hideSystemBars();
+    protected String[] getLibraries() {
+        return new String[] { "SDL2", "main" };
     }
 
     @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) {
-            hideSystemBars();
+    protected String[] getArguments() {
+        File dir = getExternalFilesDir(null);
+        if (dir == null) {
+            dir = getFilesDir();
         }
-    }
-
-    private void hideSystemBars() {
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController c = getWindow().getInsetsController();
-            if (c != null) {
-                c.hide(android.view.WindowInsets.Type.systemBars());
-                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            }
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
-        }
+        dir.mkdirs();
+        return new String[] { dir.getAbsolutePath() };
     }
 }

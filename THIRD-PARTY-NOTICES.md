@@ -10,6 +10,13 @@ This repository contains third-party code and material from its base project.
 - Estado de la licencia: el proyecto original no incluye archivo LICENSE. El mantenedor del repo indicó que tiene permiso de los autores para usar esta base. Ese permiso no equivale a una licencia de código abierto para redistribuir el código.
 - Hasta que los autores de WiiRecomp publiquen sus términos, el código importado conserva los derechos de sus autores y no debe considerarse bajo ninguna licencia open source.
 
+## SDL 2.30.9 (Android)
+
+- Clases Java `app/src/main/java/org/libsdl/app/*.java`, copiadas de `android-project` de SDL 2.30.9.
+  Licencia zlib: `app/src/main/java/org/libsdl/app/LICENSE-SDL.txt`.
+- `libSDL2.so` se descarga y compila al construir el APK (`app/src/main/cpp/CMakeLists.txt`, `FetchContent`,
+  tag `release-2.30.9`). No se incluye binario en el repositorio.
+
 ## NWiiRecomp (solo referencia, no copiado)
 
 - Se consultó como referencia de diseño. No se copió código de este proyecto.

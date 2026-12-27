@@ -1,6 +1,10 @@
 name: Android build
 
-# Builds the Mii Channel APK. The game itself is not included: the APK holds only the launcher code.
+# Two APK builds:
+#   apk       - launcher, SDL2 runtime and a stub libmain.so. Needs no secret. Uploaded as an artifact.
+#   apk-full  - the same app with the Mii Channel recompiled to C++ (libmain.so holds game code).
+#               Runs only when the MII_WAD_URL secret is set. Its APK is game-derived, so it is
+#               built and checked here and never uploaded.
 
 on:
   push:
@@ -10,6 +14,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  NDK_VERSION: '26.3.11579264'
+  CMAKE_VERSION: '3.22.1'
+  MII_DOL_SHA1: 5e0325b32438065bbc33fb82b755a250d93a9f9b
 
 jobs:
   apk:
@@ -27,22 +36,26 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-34" "build-tools;34.0.0"
+            "platforms;android-34" "build-tools;34.0.0" \
+            "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Build debug APK (no game code)
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Verify APK name, icon and ultrawide flag
+      - name: Verify APK name, icon, native libraries
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -f "$apk"
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" | grep -q "application-label:'Mii Channel'"
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" | grep -q "application-icon-"
+          aapt="$ANDROID_HOME/build-tools/34.0.0/aapt"
+          "$aapt" dump badging "$apk" | grep -q "application-label:'Mii Channel'"
+          "$aapt" dump badging "$apk" | grep -q "application-icon-"
+          unzip -l "$apk" | grep -q "lib/arm64-v8a/libSDL2.so"
+          unzip -l "$apk" | grep -q "lib/arm64-v8a/libmain.so"
           echo "APK OK: $(stat -c %s "$apk") bytes"
 
       - name: Upload debug APK
@@ -51,3 +64,97 @@ jobs:
           name: mii-channel-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  apk-full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check MII_WAD_URL secret
+        id: secret
+        env:
+          MII_WAD_URL: ${{ secrets.MII_WAD_URL }}
+        run: |
+          if [ -n "$MII_WAD_URL" ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::MII_WAD_URL non impostato: salto la build con il codice del gioco."
+            echo "has=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install host build dependencies
+        if: steps.secret.outputs.has == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake g++ pkg-config qt6-base-dev libsdl2-dev libssl-dev python3-venv
+
+      - name: Fetch WAD and extract game data
+        if: steps.secret.outputs.has == 'true'
+        env:
+          MII_WAD_URL: ${{ secrets.MII_WAD_URL }}
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o "$RUNNER_TEMP/mii.wad" "$MII_WAD_URL"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q libWiiPy
+          "$RUNNER_TEMP/venv/bin/python" tools/extract_mii_data.py "$RUNNER_TEMP/mii.wad" --out data
+          test -f data/sys/main.dol
+          echo "$MII_DOL_SHA1  data/sys/main.dol" | sha1sum -c -
+          rm -f "$RUNNER_TEMP/mii.wad"
+
+      - name: Build wiirecomp (host tool)
+        if: steps.secret.outputs.has == 'true'
+        run: |
+          cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DWII_BUILD_TESTS=OFF
+          cmake --build build-linux --parallel --target wiirecomp
+
+      - name: Recompile the DOL to C++
+        if: steps.secret.outputs.has == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p generated
+          ./build-linux/Release/wiirecomp data/sys/main.dol generated/recompiled_game.cpp
+          ls -la generated
+          test -n "$(ls generated/recompiled_game*.cpp 2>/dev/null)"
+
+      - uses: actions/setup-java@v4
+        if: steps.secret.outputs.has == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        if: steps.secret.outputs.has == 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" "build-tools;34.0.0" \
+            "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.secret.outputs.has == 'true'
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK with the recompiled game
+        if: steps.secret.outputs.has == 'true'
+        run: |
+          gradle :app:assembleDebug --no-daemon -PwiiGameDir="$GITHUB_WORKSPACE/generated"
+
+      - name: Verify the APK really contains the game
+        if: steps.secret.outputs.has == 'true'
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$apk"
+          unzip -l "$apk" | grep -q "lib/arm64-v8a/libmain.so"
+          # The stub prints this message; the full build must not contain it.
+          if unzip -p "$apk" lib/arm64-v8a/libmain.so | grep -aq "non contiene il codice del gioco"; then
+            echo "libmain.so e' lo stub: il codice del gioco non e' stato incluso" >&2
+            exit 1
+          fi
+          echo "APK completo OK: $(stat -c %s "$apk") bytes (non caricato: contiene dati derivati dal gioco)"
+
+      # Intentionally no upload-artifact step: the APK holds code derived from the game.
