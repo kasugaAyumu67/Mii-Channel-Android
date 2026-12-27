@@ -1,11 +1,9 @@
 name: Tracking
 
+# Manual only: it does not run on push or pull request. Regenerate locally with
+# python3 tools/tracking_to_md.py, or run this workflow by hand.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - TRACKING.md
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -24,12 +22,8 @@ jobs:
       - name: Generate TRACKING.md
         run: python3 tools/tracking_to_md.py
 
-      - name: Verify generated file on pull requests
-        if: github.event_name == 'pull_request'
-        run: git diff --exit-code -- TRACKING.md
-
-      - name: Commit TRACKING.md on main
-        if: github.event_name == 'push'
+      - name: Commit TRACKING.md
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if git diff --quiet -- TRACKING.md; then
             echo "TRACKING.md is already up to date"
