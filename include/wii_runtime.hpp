@@ -4476,7 +4476,16 @@ WII_NOINLINE inline void PPC_SetSPRSlow(PPCContext* ctx, uint32_t spr, uint32_t 
         }
         case 25:   ctx->sdr1 = val; break;
         case 26:   ctx->srr0 = val; break;
-        case 27:   ctx->srr1 = val; break;
+        case 27: {
+            ctx->srr1 = val;
+            static uint32_t srr1WriteLog = 0;
+            if (srr1WriteLog < 24u) {
+                ++srr1WriteLog;
+                Log("[DIAG] mtsrr1 val=" + HexStr(val) + " pc=" + HexStr(ctx->pc) + " msr=" + HexStr(ctx->msr) +
+                    " lr=" + HexStr(ctx->lr));
+            }
+            break;
+        }
         case 272: case 273: case 274: case 275:
                    ctx->sprg[spr - 272] = val; break;
         case 282:  ctx->ear = val; break;
