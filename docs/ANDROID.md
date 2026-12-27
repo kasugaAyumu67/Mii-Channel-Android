@@ -95,10 +95,13 @@ Para ver el log del runtime: `adb logcat -s WiiRecomp`.
 
 **No verificado (requiere el NDK, Gradle y un dispositivo; el build lo ejecuta CI, no este entorno):**
 
-- Compilación de `libmain.so` y `libSDL2.so` para `arm64-v8a` con el NDK. El build de Android no se
-  ha ejecutado nunca.
-- Que `<ucontext.h>` (usado por `platform_compat.hpp` para las fibras LWP) exista y funcione en
-  bionic para arm64. Si no, hay que sustituir las fibras.
+- Compilación de `libmain.so` para `arm64-v8a`: el job `apk` (sin juego) ya compila y enlaza `libSDL2.so`
+  con el NDK r26d en CI. El job `apk-full` falló por las fibras ucontext (corregido, pendiente de CI).
+- Las fibras LWP (`platform_compat.hpp`) usaban `ucontext`, que el NDK no expone (`getcontext`,
+  `makecontext`, `swapcontext` no existen en bionic para API 29). En Android ahora cada fibra es un
+  hilo POSIX con handoff por mutex y condition variable, con la misma API. Probado en el host con
+  `WII_FIBERS_THREADS` (ping-pong entre fibras y retorno al hilo principal). La ruta ucontext del
+  escritorio no cambia y también pasa la prueba.
 - Arranque real en un dispositivo, audio a 48 kHz y presentación del XFB con SDL2 GLES.
 
 **Pendiente de diseño:**

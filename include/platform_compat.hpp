@@ -8,8 +8,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <thread>
-#include <ucontext.h>
 #include <vector>
+#if !defined(__ANDROID__) && !defined(WII_FIBERS_THREADS)
+#include <ucontext.h>
+#else
+#include <condition_variable>
+#include <mutex>
+#include <pthread.h>
+#endif
 
 using LPVOID = void*;
 using SIZE_T = size_t;
@@ -89,7 +95,13 @@ enum : int {
     VK_RMENU = 0xA5, VK_OEM_PLUS = 0xBB, VK_OEM_MINUS = 0xBD
 };
 
-// Fibers Win32-compatibili su ucontext (solo Linux).
+// Fibers Win32-compatibili. Due implementazioni con la stessa API:
+//  - ucontext (Linux desktop): context switch in user space.
+//  - thread (Android, o WII_FIBERS_THREADS per i test su host): bionic non espone getcontext/
+//    makecontext/swapcontext nell'NDK, quindi ogni fibra e' un thread POSIX. Una sola fibra gira
+//    alla volta: il passaggio di controllo e' un handoff con mutex e condition variable.
+#if !defined(__ANDROID__) && !defined(WII_FIBERS_THREADS)
+
 struct WiiFiber {
     ucontext_t ctx{};
     std::vector<uint8_t> stack;
@@ -158,4 +170,103 @@ inline void DeleteFiber(LPVOID fiberPtr) {
     if (!f || f->threadFiber || f == t_WiiCurrentFiber) return;
     delete f;
 }
+
+#else  // thread-backed fibers
+
+struct WiiFiber {
+    std::mutex m;
+    std::condition_variable cv;
+    bool resume = false;            // set by the thread that hands control to this fiber
+    void (*entry)(void*) = nullptr;
+    void* arg = nullptr;
+    WiiFiber* switcher = nullptr;   // fiber to return to when entry() finishes
+    bool threadFiber = false;       // the OS thread that called ConvertThreadToFiber
+    bool suspended = false;         // its thread may still be blocked in Wait: never free it
+};
+
+inline thread_local WiiFiber* t_WiiCurrentFiber = nullptr;
+inline thread_local char t_WiiFiberSentinel = 0;
+
+inline void WiiFiberWake(WiiFiber* f) {
+    {
+        std::lock_guard<std::mutex> g(f->m);
+        f->resume = true;
+    }
+    f->cv.notify_one();
+}
+
+inline void WiiFiberWait(WiiFiber* f) {
+    std::unique_lock<std::mutex> l(f->m);
+    f->cv.wait(l, [f] { return f->resume; });
+    f->resume = false;
+}
+
+inline void* WiiFiberThreadMain(void* p) {
+    WiiFiber* f = static_cast<WiiFiber*>(p);
+    t_WiiCurrentFiber = f;
+    WiiFiberWait(f);                // first switch to this fiber
+    f->entry(f->arg);
+    if (f->switcher) {
+        WiiFiber* back = f->switcher;
+        WiiFiberWake(back);         // f is never touched again after this
+        return nullptr;
+    }
+    std::_Exit(0);
+}
+
+inline LPVOID CreateFiber(SIZE_T stackSize, void (*start)(void*), LPVOID param) {
+    if (!start) return nullptr;
+    auto* f = new WiiFiber();
+    f->entry = start;
+    f->arg = param;
+    if (stackSize < 64 * 1024) stackSize = 64 * 1024;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, stackSize);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_t th;
+    const int rc = pthread_create(&th, &attr, WiiFiberThreadMain, f);
+    pthread_attr_destroy(&attr);
+    if (rc != 0) { delete f; return nullptr; }
+    f->suspended = true;
+    return f;
+}
+
+inline LPVOID ConvertThreadToFiber(LPVOID) {
+    if (t_WiiCurrentFiber) return nullptr;
+    auto* f = new WiiFiber();
+    f->threadFiber = true;
+    t_WiiCurrentFiber = f;
+    return f;
+}
+
+inline bool IsThreadAFiber() { return t_WiiCurrentFiber != nullptr; }
+
+inline LPVOID GetCurrentFiber() {
+    return t_WiiCurrentFiber ? (LPVOID)t_WiiCurrentFiber : (LPVOID)&t_WiiFiberSentinel;
+}
+
+inline void SwitchToFiber(LPVOID targetPtr) {
+    WiiFiber* target = static_cast<WiiFiber*>(targetPtr);
+    if (!target || !t_WiiCurrentFiber || t_WiiCurrentFiber == target) return;
+    WiiFiber* from = t_WiiCurrentFiber;
+    target->switcher = from;
+    target->suspended = false;
+    from->suspended = true;
+    WiiFiberWake(target);
+    WiiFiberWait(from);             // blocks until someone switches back to this fiber
+    from->suspended = false;
+    t_WiiCurrentFiber = from;
+}
+
+inline void DeleteFiber(LPVOID fiberPtr) {
+    WiiFiber* f = static_cast<WiiFiber*>(fiberPtr);
+    if (!f || f->threadFiber || f == t_WiiCurrentFiber) return;
+    // A suspended fiber has a thread blocked on its condition variable: freeing it would be UB.
+    // Leak it instead; a deleted fiber is rare and the process exits with _Exit anyway.
+    if (f->suspended) return;
+    delete f;
+}
+
+#endif
 #endif
