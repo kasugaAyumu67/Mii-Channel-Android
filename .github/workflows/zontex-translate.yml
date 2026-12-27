@@ -65,8 +65,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 recomp/translate/prepare_title.py "$RUNNER_TEMP/storage" 00010002 48414341 "$RUNNER_TEMP/disc" > /dev/null
-          python3 recomp/translate/emit.py "$RUNNER_TEMP/disc/sys/main.dol" "$RUNNER_TEMP/build/generated" --virtual-bluetooth --all-code > /dev/null
-          python3 recomp/translate/build_file.py "$RUNNER_TEMP/build" vulkan
-          mkdir -p "$RUNNER_TEMP/build/obj"
-          (cd "$RUNNER_TEMP/build" && ninja)
+          python3 recomp/translate/emit.py "$RUNNER_TEMP/disc/sys/main.dol" recomp/build-ci/generated --virtual-bluetooth --all-code > /dev/null
+          python3 recomp/translate/build_file.py recomp/build-ci vulkan
+          mkdir -p recomp/build-ci/obj
+          (cd recomp/build-ci && ninja)
           echo "Canal Mii traducido y compilado"
