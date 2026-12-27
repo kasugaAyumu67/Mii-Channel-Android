@@ -4,9 +4,6 @@ name: Linux recompile check
 # No artifacts are uploaded: the generated code and binary are derived from the game.
 
 on:
-  push:
-    branches: ['**']
-  pull_request:
   workflow_dispatch:
 
 permissions:

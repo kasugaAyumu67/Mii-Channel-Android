@@ -85,7 +85,19 @@ adb push data/nand/shared2/menu/FaceLib/RFL_Res.dat /sdcard/Android/data/com.mii
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Para ver el log del runtime: `adb logcat -s WiiRecomp`.
+Si la app se cierra, guarda estos dos archivos (en este orden de utilidad):
+
+```bash
+# 1. Log del runtime: lo escribe el propio runtime en el directorio de datos.
+adb pull /sdcard/Android/data/com.miichannel.android/files/native_runtime.log
+
+# 2. Todo el logcat del arranque. NO uses solo "-s WiiRecomp": el crash de la JVM,
+#    de la carga de libmain.so (UnsatisfiedLinkError) o los SIGSEGV salen con otras etiquetas.
+adb logcat -c && adb shell am start -n com.miichannel.android/.MainActivity && sleep 15
+adb logcat -d > crash.txt
+```
+
+En `crash.txt` busca `FATAL EXCEPTION`, `UnsatisfiedLinkError`, `SIGSEGV`, `SIGABRT` y `WiiRecomp`.
 
 ## Estado: qué está verificado y qué no
 

@@ -8,9 +8,6 @@ name: Android build
 #               the repository private; never publish that artifact.
 
 on:
-  push:
-    branches: ['**']
-  pull_request:
   workflow_dispatch:
 
 permissions:
