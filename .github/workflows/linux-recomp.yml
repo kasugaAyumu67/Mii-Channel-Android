@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake g++ pkg-config libsdl2-dev libssl-dev
+            cmake g++ pkg-config qt6-base-dev libsdl2-dev libssl-dev
 
       - name: Fetch WAD and extract game data
         env:
