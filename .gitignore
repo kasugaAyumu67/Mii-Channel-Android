@@ -64,3 +64,9 @@ recompiled_game_shared.hpp
 data/
 recompiled_game*.cpp
 recompiled_game*.hpp
+
+# Gradle / Android build outputs
+.gradle/
+app/build/
+build/
+local.properties
