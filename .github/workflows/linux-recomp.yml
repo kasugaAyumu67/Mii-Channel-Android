@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake g++ pkg-config qt6-base-dev libsdl2-dev libssl-dev
+            cmake g++ pkg-config qt6-base-dev libsdl2-dev libssl-dev xvfb
 
       - name: Fetch WAD and extract game data
         env:
@@ -63,3 +63,16 @@ jobs:
           cmake --build build-linux --target Game_Native -j 2
           test -x build-linux/Release/Game_Native
           echo "Game_Native built: $(stat -c %s build-linux/Release/Game_Native) bytes"
+
+      - name: Smoke run of the recompiled DOL (60 s, virtual display)
+        # Informational for now: records what the game does, does not fail the job yet.
+        run: |
+          cp data/sys/main.dol build-linux/Release/boot.dol
+          set +e
+          WII_EXIT_MS=60000 timeout 120 xvfb-run -a ./build-linux/Release/Game_Native > smoke.log 2>&1
+          echo "exit code: $?"
+          echo "--- last 80 lines ---"
+          tail -n 80 smoke.log
+          echo "--- suspicious lines ---"
+          grep -i -n "unimplemented\|unhandled\|fatal\|abort\|assert\|error" smoke.log | head -50
+          exit 0
