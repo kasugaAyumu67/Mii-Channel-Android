@@ -47,6 +47,8 @@ inline void RedirectStdioToLogcat() {
 // working directory, as it does on the desktop.
 inline void EnterDataDirectory(int& argc, char**& argv) {
     RedirectStdioToLogcat();
+    // Two rasterizer threads: a phone has to keep the rest of the system responsive.
+    setenv("WII_GX_WORKERS", "2", 0);  // 0: keep a value already set by the user
     if (argc > 1 && argv[1] && argv[1][0] != '\0') {
         if (chdir(argv[1]) != 0) {
             __android_log_print(ANDROID_LOG_ERROR, "WiiRecomp",

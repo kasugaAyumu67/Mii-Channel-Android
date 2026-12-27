@@ -711,7 +711,12 @@ private:
     }
 
     void InitWorkers() {
-        const uint32_t nWorkers = std::clamp(std::thread::hardware_concurrency(), 2u, 16u) - 1u;
+        // WII_GX_WORKERS sets the number of rasterizer threads (0 = single thread). Without it the
+        // default uses every core, which is right on a PC but starves the whole phone on Android.
+        uint32_t nWorkers = std::clamp(std::thread::hardware_concurrency(), 2u, 16u) - 1u;
+        if (const char* env = std::getenv("WII_GX_WORKERS")) {
+            nWorkers = std::min<uint32_t>((uint32_t)std::strtoul(env, nullptr, 10), 15u);
+        }
         workerPx.assign(nWorkers, 0);
         for (uint32_t tid = 0; tid < nWorkers; ++tid) {
             workers.emplace_back([this, tid]() {

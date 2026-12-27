@@ -160,3 +160,25 @@ juego, y el workflow tampoco los sube como artefacto.
 - **La app se cierra sin error**: mira `native_runtime.log` (ver arriba). Si el log termina con
   `[PHASE 9/9] Chiusura completata`, el runtime salió limpiamente y el motivo está en las líneas
   anteriores.
+
+## Si el teléfono va lento o se bloquea
+
+El rasterizador GX se ejecuta en la CPU y usa hilos. Por defecto Android fija `WII_GX_WORKERS=2`
+(ver `android_bootstrap.hpp`). Un valor menor baja la carga; `0` usa un solo hilo, más lento pero
+más suave con el resto del sistema. Ese valor está fijado en el APK: para cambiarlo hay que
+recompilar.
+
+Antes de volver a probar, mira qué quedó escrito en el teléfono, porque `native_runtime.log` se
+vacía con cada arranque, pero la última versión queda en disco:
+
+```bash
+adb pull /sdcard/Android/data/com.miichannel.android/files/native_runtime.log
+tail -n 60 native_runtime.log
+```
+
+Si necesitas medir el consumo mientras corre (solo si el teléfono aguanta):
+
+```bash
+adb shell top -n 1 -m 10          # procesos con más CPU
+adb shell dumpsys meminfo com.miichannel.android | head -40
+```
