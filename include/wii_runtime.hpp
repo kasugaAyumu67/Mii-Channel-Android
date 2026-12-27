@@ -749,8 +749,8 @@ public:
             Write32(0x80000024, 0x00000001u);
             Write32(0x80000028, (uint32_t)MEM1_SIZE);
             Write32(0x8000002C, 0x00000002u);
-            Write32(0x80000030, (uint32_t)MEM1_SIZE);
-            Write32(0x80000034, arenaLo);
+            Write32(0x80000030, arenaLo);       // ArenaLo: fin de BSS del DOL
+            Write32(0x80000034, 0x81800000u);   // ArenaHi: tope MEM1 de 24 MB (como hardware)
             Write32(0x80000038, 0x80000000 + (uint32_t)MEM1_SIZE - 0x1000);
             Write32(0x800000CC, 0);
             Write32(0x800000E4, 0);
